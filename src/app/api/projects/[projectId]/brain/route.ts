@@ -64,8 +64,13 @@ export async function POST(req: Request, { params }: Context) {
 
     const project = await prisma.project.findUnique({ where: { id: projectId } });
     if (!project) return NextResponse.json({ error: "المشروع غير موجود" }, { status: 404 });
-    const apiKey = process.env.OPENAI_API_KEY;
-    if (!apiKey) return NextResponse.json({ error: "خاصك تزيد OPENAI_API_KEY فـ Vercel Environment Variables ومن بعد تعاود Deploy." }, { status: 503 });
+    const provider = (process.env.AI_PROVIDER || "openai").toLowerCase();
+    const isOpenRouter = provider === "openrouter";
+    const apiKey = isOpenRouter ? process.env.OPENROUTER_API_KEY : process.env.OPENAI_API_KEY;
+    if (!apiKey) {
+      const keyName = isOpenRouter ? "OPENROUTER_API_KEY" : "OPENAI_API_KEY";
+      return NextResponse.json({ error: "خاصك تزيد " + keyName + " فـ Vercel Environment Variables ومن بعد تعاود Deploy." }, { status: 503 });
+    }
 
     const system = [
       "You are FramePilot Central Brain, an expert showrunner, screenwriter, story editor, character designer and production planner.",
@@ -90,45 +95,70 @@ export async function POST(req: Request, { params }: Context) {
       "Create a complete story package: full script, synopsis, character bible, scene breakdown, paragraphs with speakers, visual prompts and voice profiles."
     ].join("\n\n");
 
-    const model = process.env.OPENAI_MODEL || "gpt-4.1-mini";
-    const inputRate = Number(process.env.OPENAI_INPUT_USD_PER_1M ?? (model === "gpt-4.1-mini" ? "0.40" : "0"));
-    const outputRate = Number(process.env.OPENAI_OUTPUT_USD_PER_1M ?? (model === "gpt-4.1-mini" ? "1.60" : "0"));
+    const model = isOpenRouter
+      ? (process.env.OPENROUTER_MODEL || "openai/gpt-4.1-mini")
+      : (process.env.OPENAI_MODEL || "gpt-4.1-mini");
+    const inputRate = Number(process.env.AI_INPUT_USD_PER_1M ?? process.env.OPENAI_INPUT_USD_PER_1M ?? (model.includes("gpt-4.1-mini") ? "0.40" : "0"));
+    const outputRate = Number(process.env.AI_OUTPUT_USD_PER_1M ?? process.env.OPENAI_OUTPUT_USD_PER_1M ?? (model.includes("gpt-4.1-mini") ? "1.60" : "0"));
     const priorUsage = await prisma.aiUsage.aggregate({ where: { projectId }, _sum: { estimatedCostUsd: true } });
     const spentBefore = priorUsage._sum.estimatedCostUsd || 0;
     if (inputRate > 0 && outputRate > 0 && spentBefore >= project.aiBudgetUsd) {
       return NextResponse.json({ error: "وصلتي للميزانية المحددة لهذا المشروع. زيد الحد من لوحة استهلاك الذكاء الاصطناعي قبل طلب جديد." }, { status: 429 });
     }
 
-    const response = await fetch("https://api.openai.com/v1/responses", {
+    const endpoint = isOpenRouter
+      ? "https://openrouter.ai/api/v1/chat/completions"
+      : "https://api.openai.com/v1/responses";
+    const requestBody = isOpenRouter
+      ? {
+          model,
+          messages: [{ role: "system", content: system }, { role: "user", content: user }],
+          response_format: { type: "json_schema", json_schema: { name: outputFormat.name, strict: true, schema: outputFormat.schema } },
+          max_tokens: 16000
+        }
+      : {
+          model,
+          input: [{ role: "system", content: system }, { role: "user", content: user }],
+          text: { format: outputFormat },
+          max_output_tokens: 16000,
+          store: false
+        };
+    const response = await fetch(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
-      body: JSON.stringify({
-        model,
-        input: [{ role: "system", content: system }, { role: "user", content: user }],
-        text: { format: outputFormat },
-        max_output_tokens: 16000,
-        store: false
-      }),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + apiKey,
+        ...(isOpenRouter ? { "HTTP-Referer": process.env.OPENROUTER_SITE_URL || "https://ramepilot-studio.vercel.app", "X-Title": "FramePilot Studio" } : {})
+      },
+      body: JSON.stringify(requestBody),
     });
 
-    type ResponsesApiPayload = {
+    type UnifiedApiPayload = {
       output?: Array<{ content?: Array<{ type?: string; text?: string }> }>;
-      error?: { message?: string };
+      choices?: Array<{ message?: { content?: string | Array<{ type?: string; text?: string }> } }>;
+      usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number; prompt_tokens?: number; completion_tokens?: number };
+      error?: { message?: string } | string;
     };
-    const payload: ResponsesApiPayload = await response.json();
+    const payload: UnifiedApiPayload = await response.json();
     if (!response.ok) {
-      console.error("OpenAI API error", payload);
-      return NextResponse.json({ error: payload?.error?.message || "فشل الاتصال بخدمة الذكاء الاصطناعي" }, { status: 502 });
+      console.error("AI provider error", { provider, payload });
+      const errorMessage = typeof payload.error === "string" ? payload.error : payload.error?.message;
+      return NextResponse.json({ error: errorMessage || "فشل الاتصال بخدمة الذكاء الاصطناعي" }, { status: 502 });
     }
-    const usage = (payload as ResponsesApiPayload & { usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number } }).usage;
-    const inputTokens = usage?.input_tokens ?? 0;
-    const outputTokens = usage?.output_tokens ?? 0;
+    const usage = payload.usage;
+    const inputTokens = usage?.input_tokens ?? usage?.prompt_tokens ?? 0;
+    const outputTokens = usage?.output_tokens ?? usage?.completion_tokens ?? 0;
     const totalTokens = usage?.total_tokens ?? inputTokens + outputTokens;
     const estimatedCostUsd = (inputTokens * inputRate + outputTokens * outputRate) / 1_000_000;
     if (totalTokens > 0) {
-      await prisma.aiUsage.create({ data: { projectId, model, inputTokens, outputTokens, totalTokens, estimatedCostUsd, operation: "central_brain" } });
+      await prisma.aiUsage.create({ data: { projectId, model: provider + ":" + model, inputTokens, outputTokens, totalTokens, estimatedCostUsd, operation: "central_brain" } });
     }
-    const outputText = payload.output?.flatMap((item) => item.content ?? []).find((item) => item.type === "output_text")?.text;
+    const openRouterContent = payload.choices?.[0]?.message?.content;
+    const outputText = typeof openRouterContent === "string"
+      ? openRouterContent
+      : Array.isArray(openRouterContent)
+        ? openRouterContent.find((item) => item.type === "text")?.text
+        : payload.output?.flatMap((item) => item.content ?? []).find((item) => item.type === "output_text")?.text;
     if (!outputText) return NextResponse.json({ error: "الذكاء الاصطناعي ما رجعش نتيجة مكتملة. جرّب طلب أقصر." }, { status: 502 });
     const parsed = resultSchema.parse(JSON.parse(outputText));
 
