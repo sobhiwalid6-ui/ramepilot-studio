@@ -1,0 +1,10 @@
+node_modules
+.next
+.env
+.env.*
+!.env.example
+*.db
+prisma/dev.db
+dist
+build
+.DS_Store
