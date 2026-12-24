@@ -114,6 +114,7 @@ export async function POST(req: Request, { params }: Context) {
           model,
           messages: [{ role: "system", content: system }, { role: "user", content: user }],
           response_format: { type: "json_schema", json_schema: { name: outputFormat.name, strict: true, schema: outputFormat.schema } },
+          provider: { require_parameters: true },
           max_tokens: 16000
         }
       : {
@@ -128,7 +129,7 @@ export async function POST(req: Request, { params }: Context) {
       headers: {
         "Content-Type": "application/json",
         Authorization: "Bearer " + apiKey,
-        ...(isOpenRouter ? { "HTTP-Referer": process.env.OPENROUTER_SITE_URL || "https://ramepilot-studio.vercel.app", "X-Title": "FramePilot Studio" } : {})
+        ...(isOpenRouter ? { "HTTP-Referer": process.env.OPENROUTER_SITE_URL || "https://ramepilot-studio.vercel.app", "X-Title": "FramePilot Studio", "X-OpenRouter-App-Visibility": "hidden" } : {})
       },
       body: JSON.stringify(requestBody),
     });
