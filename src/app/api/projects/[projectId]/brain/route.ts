@@ -77,7 +77,7 @@ export async function POST(req: Request, { params }: Context) {
       "Create original, coherent, production-ready story packages. Preserve cause and effect, character continuity, chronology and emotional arcs.",
       "Write the complete script in the requested language. Do not summarize the script. Make scenes in chronological order. Each scene must contain 2-6 meaningful narration/dialogue paragraphs.",
       "Every paragraph speakerName must be either an exact character name from characters or the literal 'الراوي'. If a character speaks, use their exact name.",
-      "Character visualBible must be a detailed stable appearance prompt with age range, face, hair, body, clothing, palette and distinctive features. voiceProfile must describe voice, tone, pace and delivery.",
+      "Character visualBible must be a detailed stable appearance prompt with age range, face, hair, body, clothing, palette and distinctive features. Do NOT create character-specific voice identities; set every character voiceProfile to an empty string because the whole project uses one shared narrator voice.",
       "Each scene visualPrompt must be a cinematic image-generation prompt, 16:9, include environment, subjects, action, camera, lighting and mood, and avoid text/watermarks.",
       "Keep scene narration consistent with the complete script. Return only data matching the JSON schema."
     ].join(" ");
@@ -92,7 +92,7 @@ export async function POST(req: Request, { params }: Context) {
       "LANGUAGE: " + body.language,
       "STYLE: " + body.style,
       "TARGET DURATION: approximately " + body.targetMinutes + " minutes.",
-      "Create a complete story package: full script, synopsis, character bible, scene breakdown, paragraphs with speakers, visual prompts and voice profiles."
+      "Create a complete story package: full script, synopsis, character visual bible, scene breakdown, paragraphs with speaker attribution, visual prompts, and no per-character voice profiles. All spoken content uses the single shared project narrator voice."
     ].join("\n\n");
 
     const model = isGemini
@@ -193,7 +193,7 @@ export async function POST(req: Request, { params }: Context) {
         data: { projectId, title: parsed.title, content: parsed.script }
       });
       const characters = await Promise.all(parsed.characters.map((c) => tx.character.create({
-        data: { projectId, name: c.name, description: c.description, visualBible: c.visualBible, voiceProfile: c.voiceProfile }
+        data: { projectId, name: c.name, description: c.description, visualBible: c.visualBible, voiceProfile: "" }
       })));
       const characterIds = new Map(characters.map((c) => [c.name, c.id]));
       const scenes = await Promise.all(parsed.scenes.map((s, index) => tx.scene.create({
