@@ -90,11 +90,20 @@ export async function POST(req: Request, { params }: Context) {
       "Create a complete story package: full script, synopsis, character bible, scene breakdown, paragraphs with speakers, visual prompts and voice profiles."
     ].join("\n\n");
 
+    const model = process.env.OPENAI_MODEL || "gpt-4.1-mini";
+    const inputRate = Number(process.env.OPENAI_INPUT_USD_PER_1M ?? (model === "gpt-4.1-mini" ? "0.40" : "0"));
+    const outputRate = Number(process.env.OPENAI_OUTPUT_USD_PER_1M ?? (model === "gpt-4.1-mini" ? "1.60" : "0"));
+    const priorUsage = await prisma.aiUsage.aggregate({ where: { projectId }, _sum: { estimatedCostUsd: true } });
+    const spentBefore = priorUsage._sum.estimatedCostUsd || 0;
+    if (inputRate > 0 && outputRate > 0 && spentBefore >= project.aiBudgetUsd) {
+      return NextResponse.json({ error: "وصلتي للميزانية المحددة لهذا المشروع. زيد الحد من لوحة استهلاك الذكاء الاصطناعي قبل طلب جديد." }, { status: 429 });
+    }
+
     const response = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
       body: JSON.stringify({
-        model: process.env.OPENAI_MODEL || "gpt-4.1-mini",
+        model,
         input: [{ role: "system", content: system }, { role: "user", content: user }],
         text: { format: outputFormat },
         max_output_tokens: 16000,
@@ -110,6 +119,14 @@ export async function POST(req: Request, { params }: Context) {
     if (!response.ok) {
       console.error("OpenAI API error", payload);
       return NextResponse.json({ error: payload?.error?.message || "فشل الاتصال بخدمة الذكاء الاصطناعي" }, { status: 502 });
+    }
+    const usage = (payload as ResponsesApiPayload & { usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number } }).usage;
+    const inputTokens = usage?.input_tokens ?? 0;
+    const outputTokens = usage?.output_tokens ?? 0;
+    const totalTokens = usage?.total_tokens ?? inputTokens + outputTokens;
+    const estimatedCostUsd = (inputTokens * inputRate + outputTokens * outputRate) / 1_000_000;
+    if (totalTokens > 0) {
+      await prisma.aiUsage.create({ data: { projectId, model, inputTokens, outputTokens, totalTokens, estimatedCostUsd, operation: "central_brain" } });
     }
     const outputText = payload.output?.flatMap((item) => item.content ?? []).find((item) => item.type === "output_text")?.text;
     if (!outputText) return NextResponse.json({ error: "الذكاء الاصطناعي ما رجعش نتيجة مكتملة. جرّب طلب أقصر." }, { status: 502 });
