@@ -20,18 +20,24 @@ export async function GET(req: Request, { params }: Context) {
   const url = new URL(req.url);
   const targetType = url.searchParams.get("targetType");
   const targetId = url.searchParams.get("targetId");
-  if (!targetId || (targetType !== "character" && targetType !== "scene")) {
-    return NextResponse.json({ error: "حدد الشخصية أو المشهد أولاً." }, { status: 400 });
+  if ((targetType && targetType !== "character" && targetType !== "scene") || (!!targetId && !targetType)) {
+    return NextResponse.json({ error: "معطيات تصفية الصور غير صالحة." }, { status: 400 });
   }
   try {
-    const where = targetType === "character"
-      ? { projectId, characterId: targetId }
-      : { projectId, sceneId: targetId };
+    const where = !targetType
+      ? { projectId }
+      : targetType === "character"
+        ? { projectId, characterId: targetId || undefined }
+        : { projectId, sceneId: targetId || undefined };
     const images = await prisma.imageAsset.findMany({
       where,
       orderBy: { createdAt: "desc" },
-      take: 4,
-      select: { id: true, dataUrl: true, prompt: true, model: true, mimeType: true, createdAt: true },
+      take: 200,
+      select: {
+        id: true, dataUrl: true, prompt: true, model: true, mimeType: true, createdAt: true,
+        character: { select: { id: true, name: true } },
+        scene: { select: { id: true, title: true } },
+      },
     });
     return NextResponse.json({ images });
   } catch {
