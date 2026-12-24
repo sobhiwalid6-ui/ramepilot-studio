@@ -7,7 +7,8 @@ type Character={id:string;name:string;description:string;visualBible:string;voic
 type ScriptItem={id:string;title:string;content:string;paragraphs:Paragraph[]};
 type Paragraph={id:string;text:string;order:number;characterId:string|null;sceneId?:string|null;status?:string;audioUrl?:string|null;character?:{id:string;name:string}|null};
 type Project={id:string;title:string;kind:string;script:string;scenes:Scene[];characters:Character[]};
-type UsageData={budgetUsd:number;spentUsd:number;remainingBudgetUsd:number;inputTokens:number;outputTokens:number;totalTokens:number;operations:number;recent:{id:string;model:string;inputTokens:number;outputTokens:number;totalTokens:number;estimatedCostUsd:number;operation:string;createdAt:string}[]};\ntype ImageAsset={id:string;dataUrl:string;prompt:string;model:string;mimeType:string;createdAt:string};
+type UsageData={budgetUsd:number;spentUsd:number;remainingBudgetUsd:number;inputTokens:number;outputTokens:number;totalTokens:number;operations:number;recent:{id:string;model:string;inputTokens:number;outputTokens:number;totalTokens:number;estimatedCostUsd:number;operation:string;createdAt:string}[]};
+type ImageAsset={id:string;dataUrl:string;prompt:string;model:string;mimeType:string;createdAt:string};
 async function request(url:string,init?:RequestInit){const r=await fetch(url,{...init,headers:{"Content-Type":"application/json",...(init?.headers||{})}});const d=await r.json();if(!r.ok)throw new Error(d.error||"وقع خطأ");return d;}
 export default function ProjectWorkspace(){
  const params=useParams<{projectId:string}>();const router=useRouter();const id=params.projectId;
