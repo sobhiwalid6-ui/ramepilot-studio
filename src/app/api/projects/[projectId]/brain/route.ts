@@ -1,0 +1,150 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+
+type Context = { params: Promise<{ projectId: string }> };
+
+const resultSchema = z.object({
+  title: z.string(),
+  premise: z.string(),
+  synopsis: z.string(),
+  script: z.string(),
+  characters: z.array(z.object({
+    name: z.string(),
+    description: z.string(),
+    visualBible: z.string(),
+    voiceProfile: z.string(),
+  })),
+  scenes: z.array(z.object({
+    title: z.string(),
+    narration: z.string(),
+    visualPrompt: z.string(),
+    paragraphs: z.array(z.object({
+      text: z.string(),
+      speakerName: z.string(),
+    })),
+  })),
+});
+
+const outputFormat = {
+  type: "json_schema",
+  name: "framepilot_story_blueprint",
+  strict: true,
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      title: { type: "string" },
+      premise: { type: "string" },
+      synopsis: { type: "string" },
+      script: { type: "string" },
+      characters: { type: "array", items: { type: "object", additionalProperties: false, properties: {
+        name: { type: "string" }, description: { type: "string" }, visualBible: { type: "string" }, voiceProfile: { type: "string" }
+      }, required: ["name", "description", "visualBible", "voiceProfile"] } },
+      scenes: { type: "array", items: { type: "object", additionalProperties: false, properties: {
+        title: { type: "string" }, narration: { type: "string" }, visualPrompt: { type: "string" },
+        paragraphs: { type: "array", items: { type: "object", additionalProperties: false, properties: {
+          text: { type: "string" }, speakerName: { type: "string" }
+        }, required: ["text", "speakerName"] } }
+      }, required: ["title", "narration", "visualPrompt", "paragraphs"] } }
+    },
+    required: ["title", "premise", "synopsis", "script", "characters", "scenes"]
+  }
+};
+
+export async function POST(req: Request, { params }: Context) {
+  const { projectId } = await params;
+  try {
+    const body = z.object({
+      idea: z.string().trim().min(10).max(12000),
+      language: z.string().trim().min(2).max(40).default("Arabic"),
+      style: z.string().trim().max(500).default("cinematic storytelling"),
+      targetMinutes: z.number().int().min(1).max(180).default(15),
+    }).parse(await req.json());
+
+    const project = await prisma.project.findUnique({ where: { id: projectId } });
+    if (!project) return NextResponse.json({ error: "المشروع غير موجود" }, { status: 404 });
+    const apiKey = process.env.OPENAI_API_KEY;
+    if (!apiKey) return NextResponse.json({ error: "خاصك تزيد OPENAI_API_KEY فـ Vercel Environment Variables ومن بعد تعاود Deploy." }, { status: 503 });
+
+    const system = [
+      "You are FramePilot Central Brain, an expert showrunner, screenwriter, story editor, character designer and production planner.",
+      "Create original, coherent, production-ready story packages. Preserve cause and effect, character continuity, chronology and emotional arcs.",
+      "Write the complete script in the requested language. Do not summarize the script. Make scenes in chronological order. Each scene must contain 2-6 meaningful narration/dialogue paragraphs.",
+      "Every paragraph speakerName must be either an exact character name from characters or the literal 'الراوي'. If a character speaks, use their exact name.",
+      "Character visualBible must be a detailed stable appearance prompt with age range, face, hair, body, clothing, palette and distinctive features. voiceProfile must describe voice, tone, pace and delivery.",
+      "Each scene visualPrompt must be a cinematic image-generation prompt, 16:9, include environment, subjects, action, camera, lighting and mood, and avoid text/watermarks.",
+      "Keep scene narration consistent with the complete script. Return only data matching the JSON schema."
+    ].join(" ");
+
+    const user = [
+      "PROJECT CONTEXT:",
+      "Project title: " + project.title,
+      "Project description: " + (project.description || "Not provided"),
+      "Existing project kind: " + project.kind,
+      "USER CREATIVE BRIEF:",
+      body.idea,
+      "LANGUAGE: " + body.language,
+      "STYLE: " + body.style,
+      "TARGET DURATION: approximately " + body.targetMinutes + " minutes.",
+      "Create a complete story package: full script, synopsis, character bible, scene breakdown, paragraphs with speakers, visual prompts and voice profiles."
+    ].join("\n\n");
+
+    const response = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
+      body: JSON.stringify({
+        model: process.env.OPENAI_MODEL || "gpt-4.1-mini",
+        input: [{ role: "system", content: system }, { role: "user", content: user }],
+        text: { format: outputFormat },
+        max_output_tokens: 16000,
+        store: false
+      }),
+    });
+
+    const payload = await response.json();
+    if (!response.ok) {
+      console.error("OpenAI API error", payload);
+      return NextResponse.json({ error: payload?.error?.message || "فشل الاتصال بخدمة الذكاء الاصطناعي" }, { status: 502 });
+    }
+    const outputText = payload.output?.flatMap((item: any) => item.content || []).find((item: any) => item.type === "output_text")?.text;
+    if (!outputText) return NextResponse.json({ error: "الذكاء الاصطناعي ما رجعش نتيجة مكتملة. جرّب طلب أقصر." }, { status: 502 });
+    const parsed = resultSchema.parse(JSON.parse(outputText));
+
+    const saved = await prisma.$transaction(async (tx) => {
+      const script = await tx.script.create({
+        data: { projectId, title: parsed.title, content: parsed.script }
+      });
+      const characters = await Promise.all(parsed.characters.map((c) => tx.character.create({
+        data: { projectId, name: c.name, description: c.description, visualBible: c.visualBible, voiceProfile: c.voiceProfile }
+      })));
+      const characterIds = new Map(characters.map((c) => [c.name, c.id]));
+      const scenes = await Promise.all(parsed.scenes.map((s, index) => tx.scene.create({
+        data: { projectId, title: s.title, narration: s.narration, visualPrompt: s.visualPrompt, order: index }
+      })));
+      let paragraphOrder = 0;
+      for (let sceneIndex = 0; sceneIndex < parsed.scenes.length; sceneIndex++) {
+        const scene = parsed.scenes[sceneIndex];
+        for (const paragraph of scene.paragraphs) {
+          await tx.scriptParagraph.create({
+            data: {
+              scriptId: script.id,
+              order: paragraphOrder++,
+              text: paragraph.text,
+              characterId: characterIds.get(paragraph.speakerName) || null,
+              sceneId: scenes[sceneIndex].id,
+              status: "draft"
+            }
+          });
+        }
+      }
+      return { scriptId: script.id, characters: characters.length, scenes: scenes.length, paragraphs: paragraphOrder };
+    });
+
+    return NextResponse.json({ ok: true, premise: parsed.premise, synopsis: parsed.synopsis, ...saved }, { status: 201 });
+  } catch (error) {
+    console.error("FramePilot brain error", error);
+    if (error instanceof z.ZodError) return NextResponse.json({ error: "المعطيات غير صالحة: " + error.issues.map((i) => i.message).join("، ") }, { status: 400 });
+    return NextResponse.json({ error: error instanceof Error ? error.message : "وقع خطأ أثناء بناء المشروع" }, { status: 500 });
+  }
+}
