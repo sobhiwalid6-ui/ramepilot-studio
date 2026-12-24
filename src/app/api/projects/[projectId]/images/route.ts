@@ -43,9 +43,13 @@ export async function POST(req: Request, { params }: Context) {
   const { projectId } = await params;
   try {
     const body = bodySchema.parse(await req.json());
-    const apiKey = process.env.GEMINI_API_KEY;
+    const imageProvider = (process.env.IMAGE_PROVIDER || "gemini").toLowerCase();
+    const apiKey = imageProvider === "pollinations"
+      ? process.env.POLLINATIONS_API_KEY
+      : process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      return NextResponse.json({ error: "خاصك GEMINI_API_KEY فـ Vercel Environment Variables." }, { status: 503 });
+      const variable = imageProvider === "pollinations" ? "POLLINATIONS_API_KEY" : "GEMINI_API_KEY";
+      return NextResponse.json({ error: "خاصك " + variable + " فـ Vercel Environment Variables." }, { status: 503 });
     }
 
     const project = await prisma.project.findUnique({ where: { id: projectId } });
@@ -130,6 +134,55 @@ export async function POST(req: Request, { params }: Context) {
         "No text, captions, logos, borders, or watermarks. Landscape 16:9."
       ].filter(Boolean).join("\n\n");
       parts.push({ text: finalPrompt });
+    }
+
+    if (imageProvider === "pollinations") {
+      const pollinationsModel = process.env.POLLINATIONS_IMAGE_MODEL || "flux";
+      const width = body.targetType === "character" ? 768 : 1024;
+      const height = body.targetType === "character" ? 1024 : 576;
+      const imageUrl = new URL("https://gen.pollinations.ai/image/" + encodeURIComponent(finalPrompt));
+      imageUrl.searchParams.set("model", pollinationsModel);
+      imageUrl.searchParams.set("width", String(width));
+      imageUrl.searchParams.set("height", String(height));
+      const imageResponse = await fetch(imageUrl, {
+        method: "GET",
+        headers: { Authorization: "Bearer " + apiKey, Accept: "image/*, application/json" },
+        cache: "no-store",
+      });
+      if (!imageResponse.ok) {
+        const errorText = await imageResponse.text();
+        let message = errorText;
+        try {
+          const parsed = JSON.parse(errorText) as { error?: { message?: string } | string; message?: string };
+          message = typeof parsed.error === "string" ? parsed.error : parsed.error?.message || parsed.message || errorText;
+        } catch {}
+        return NextResponse.json({
+          error: "Pollinations رفض توليد الصورة (" + imageResponse.status + "): " + message.slice(0, 700),
+        }, { status: 502 });
+      }
+      const contentType = imageResponse.headers.get("content-type") || "image/jpeg";
+      if (!contentType.startsWith("image/")) {
+        return NextResponse.json({ error: "Pollinations رجّع استجابة ماشي صورة. تحقق من الموديل والمفتاح." }, { status: 502 });
+      }
+      const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
+      const imageData = imageBuffer.toString("base64");
+      const asset = await prisma.imageAsset.create({
+        data: {
+          projectId,
+          sceneId,
+          characterId,
+          dataUrl: "data:" + contentType + ";base64," + imageData,
+          mimeType: contentType,
+          prompt: finalPrompt,
+          model: "pollinations/" + pollinationsModel,
+        },
+        select: { id: true, dataUrl: true, prompt: true, model: true, mimeType: true, createdAt: true },
+      });
+      return NextResponse.json({ ok: true, asset }, { status: 201 });
+    }
+
+    if (imageProvider !== "gemini") {
+      return NextResponse.json({ error: "IMAGE_PROVIDER خاصو يكون gemini أو pollinations." }, { status: 400 });
     }
 
     const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
