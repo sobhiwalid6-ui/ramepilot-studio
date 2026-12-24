@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 type Project={id:number;title:string;kind:string;updated:string;progress:number};
 const initial:Project[]=[{id:1,title:"حارس الظلال",kind:"فانتازيا ملحمية",updated:"اليوم",progress:35},{id:2,title:"قصة جديدة",kind:"مشروع تجريبي",updated:"—",progress:0}];
 export default function Home(){
- const [tab,setTab]=useState("الرئيسية");const [projects,setProjects]=useState(initial);const [show,setShow]=useState(false);const [title,setTitle]=useState("");const [kind,setKind]=useState("قصة / Recap");const [active,setActive]=useState(1);
+ const [tab,setTab]=useState("الرئيسية");const [projects,setProjects]=useState(initial);const [show,setShow]=useState(false);const [title,setTitle]=useState("");const [kind,setKind]=useState("قصة / Recap");
  const total=useMemo(()=>projects.length,[projects]);
  function add(){if(!title.trim())return;setProjects(p=>[{id:Date.now(),title:title.trim(),kind,updated:"الآن",progress:0},...p]);setTitle("");setShow(false)}
  const nav=["الرئيسية","المشاريع","السكريبت","المشاهد","الشخصيات","الصوت","التصدير"];
