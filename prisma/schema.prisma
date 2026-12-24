@@ -10,6 +10,7 @@ model Project {
   title       String
   kind        String      @default("story")
   description String?
+  script      String      @default("")
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
   scenes      Scene[]
