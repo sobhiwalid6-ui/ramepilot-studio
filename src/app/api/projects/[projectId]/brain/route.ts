@@ -64,7 +64,7 @@ export async function POST(req: Request, { params }: Context) {
 
     const project = await prisma.project.findUnique({ where: { id: projectId } });
     if (!project) return NextResponse.json({ error: "المشروع غير موجود" }, { status: 404 });
-    const provider = (process.env.AI_PROVIDER || "openai").toLowerCase();
+    const provider = (process.env.AI_PROVIDER || (process.env.OPENROUTER_API_KEY ? "openrouter" : "openai")).toLowerCase();
     const isOpenRouter = provider === "openrouter";
     const apiKey = isOpenRouter ? process.env.OPENROUTER_API_KEY : process.env.OPENAI_API_KEY;
     if (!apiKey) {
