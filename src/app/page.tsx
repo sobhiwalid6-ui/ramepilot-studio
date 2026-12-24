@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 type Project = {
@@ -88,7 +89,7 @@ export default function Home() {
       <div className="workspace">
         <section className="card">
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><h2 className="section-title">مشاريعك الأخيرة</h2><button className="muted" style={{background:"none",border:0}} onClick={()=>setTab("المشاريع")}>عرض الكل</button></div>
-          {loading ? <div className="muted">جاري تحميل المشاريع…</div> : projects.length===0 ? <div className="muted">ما كاين حتى مشروع محفوظ. أنشئ أول مشروع ديالك.</div> : projects.map(p=><div className="project" key={p.id}><div><b>{p.title}</b><div className="muted" style={{fontSize:12,marginTop:5}}>{p.kind} · {formatDate(p.updatedAt||p.createdAt)}</div><div className="progress"><i style={{width:(p.progress||0)+"%"}}/></div></div><span className="pill">{p.progress? p.progress+"%":"جديد"}</span></div>)}
+          {loading ? <div className="muted">جاري تحميل المشاريع…</div> : projects.length===0 ? <div className="muted">ما كاين حتى مشروع محفوظ. أنشئ أول مشروع ديالك.</div> : projects.map(p=><div className="project" key={p.id}><div><Link href={"/projects/"+p.id} style={{color:"#c5bdff",fontWeight:800,textDecoration:"none"}}>{p.title} ← فتح المشروع</Link><div className="muted" style={{fontSize:12,marginTop:5}}>{p.kind} · {formatDate(p.updatedAt||p.createdAt)}</div><div className="progress"><i style={{width:(p.progress||0)+"%"}}/></div></div><span className="pill">{p.progress? p.progress+"%":"جديد"}</span></div>)}
         </section>
         <section className="card"><h2 className="section-title">مسار الإنتاج</h2><div className="quick">{["1. كتابة السكريبت","2. تقسيم المشاهد","3. بناء ملفات الشخصيات","4. إعداد الصوت","5. توليد الصور والفيديو","6. المونتاج والتصدير"].map((x,i)=><button key={x} onClick={()=>setTab(["السكريبت","المشاهد","الشخصيات","الصوت","المشاهد","التصدير"][i])}>{x} <span className="muted"> ←</span></button>)}</div></section>
       </div>
