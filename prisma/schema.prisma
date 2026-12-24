@@ -10,6 +10,7 @@ model Project {
   title       String
   kind        String      @default("story")
   description String?
+  narratorVoiceProfile String @default("صوت راوي رجولي عميق ودافئ، ثابت الهوية، واضح المخارج، بسرعة متوسطة وأداء سينمائي مرن.")
   script      String      @default("")
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
