@@ -15,6 +15,7 @@ model Project {
   updatedAt   DateTime    @updatedAt
   scenes      Scene[]
   characters  Character[]
+  scripts     Script[]
 }
 model Scene {
   id           String   @id @default(cuid())
@@ -34,5 +35,28 @@ model Character {
   description String   @default("")
   visualBible String   @default("")
   project     Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  paragraphs  ScriptParagraph[]
   createdAt   DateTime @default(now())
+}
+
+model Script {
+  id        String            @id @default(cuid())
+  projectId String
+  title     String
+  content   String            @default("")
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  project   Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  paragraphs ScriptParagraph[]
+}
+
+model ScriptParagraph {
+  id          String    @id @default(cuid())
+  scriptId    String
+  order       Int       @default(0)
+  text        String    @default("")
+  characterId String?
+  script      Script    @relation(fields: [scriptId], references: [id], onDelete: Cascade)
+  character   Character? @relation(fields: [characterId], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
 }
