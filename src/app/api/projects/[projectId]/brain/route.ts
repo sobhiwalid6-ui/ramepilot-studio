@@ -215,7 +215,7 @@ export async function POST(req: Request, { params }: Context) {
           });
         }
       }
-      return { scriptId: script.id, characters: characters.length, scenes: scenes.length, paragraphs: paragraphOrder };
+      return { scriptId: script.id, characterIds: characters.map((item) => item.id), sceneIds: scenes.map((item) => item.id), characters: characters.length, scenes: scenes.length, paragraphs: paragraphOrder };
     });
 
     return NextResponse.json({ ok: true, premise: parsed.premise, synopsis: parsed.synopsis, ...saved }, { status: 201 });
