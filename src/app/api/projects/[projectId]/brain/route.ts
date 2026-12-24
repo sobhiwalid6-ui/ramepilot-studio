@@ -102,12 +102,16 @@ export async function POST(req: Request, { params }: Context) {
       }),
     });
 
-    const payload = await response.json();
+    type ResponsesApiPayload = {
+      output?: Array<{ content?: Array<{ type?: string; text?: string }> }>;
+      error?: { message?: string };
+    };
+    const payload: ResponsesApiPayload = await response.json();
     if (!response.ok) {
       console.error("OpenAI API error", payload);
       return NextResponse.json({ error: payload?.error?.message || "فشل الاتصال بخدمة الذكاء الاصطناعي" }, { status: 502 });
     }
-    const outputText = payload.output?.flatMap((item: any) => item.content || []).find((item: any) => item.type === "output_text")?.text;
+    const outputText = payload.output?.flatMap((item) => item.content ?? []).find((item) => item.type === "output_text")?.text;
     if (!outputText) return NextResponse.json({ error: "الذكاء الاصطناعي ما رجعش نتيجة مكتملة. جرّب طلب أقصر." }, { status: 502 });
     const parsed = resultSchema.parse(JSON.parse(outputText));
 
