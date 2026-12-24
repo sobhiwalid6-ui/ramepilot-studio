@@ -109,11 +109,41 @@ export async function POST(req: Request, { params }: Context) {
     const endpoint = isGemini
       ? "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent"
       : "https://api.openai.com/v1/responses";
+    const geminiResponseSchema = {
+      type: "OBJECT",
+      properties: {
+        title: { type: "STRING" },
+        premise: { type: "STRING" },
+        synopsis: { type: "STRING" },
+        script: { type: "STRING" },
+        characters: {
+          type: "ARRAY",
+          items: { type: "OBJECT", properties: {
+            name: { type: "STRING" }, description: { type: "STRING" },
+            visualBible: { type: "STRING" }, voiceProfile: { type: "STRING" }
+          }, required: ["name", "description", "visualBible", "voiceProfile"] }
+        },
+        scenes: {
+          type: "ARRAY",
+          items: { type: "OBJECT", properties: {
+            title: { type: "STRING" }, narration: { type: "STRING" }, visualPrompt: { type: "STRING" },
+            paragraphs: { type: "ARRAY", items: { type: "OBJECT", properties: {
+              text: { type: "STRING" }, speakerName: { type: "STRING" }
+            }, required: ["text", "speakerName"] } }
+          }, required: ["title", "narration", "visualPrompt", "paragraphs"] }
+        }
+      },
+      required: ["title", "premise", "synopsis", "script", "characters", "scenes"]
+    };
     const requestBody = isGemini
       ? {
           systemInstruction: { parts: [{ text: system }] },
           contents: [{ role: "user", parts: [{ text: user }] }],
-          generationConfig: { responseMimeType: "application/json", maxOutputTokens: 16000 }
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseSchema: geminiResponseSchema,
+            maxOutputTokens: 16000
+          }
         }
       : {
           model,
