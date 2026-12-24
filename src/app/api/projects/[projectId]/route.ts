@@ -1,0 +1,5 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+type Context={params:Promise<{projectId:string}>};
+export async function GET(_req:Request,{params}:Context){const {projectId}=await params;try{const project=await prisma.project.findUnique({where:{id:projectId},include:{scenes:{orderBy:{order:"asc"}},characters:true}});if(!project)return NextResponse.json({error:"Project not found"},{status:404});return NextResponse.json({project});}catch{return NextResponse.json({error:"Database unavailable"},{status:503});}}
+export async function DELETE(_req:Request,{params}:Context){const {projectId}=await params;try{await prisma.project.delete({where:{id:projectId}});return NextResponse.json({ok:true});}catch{return NextResponse.json({error:"Project not found"},{status:404});}}
