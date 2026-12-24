@@ -1,0 +1,37 @@
+"use client";
+import { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+
+type Scene={id:string;title:string;narration:string;visualPrompt:string;order:number};
+type Character={id:string;name:string;description:string;visualBible:string};
+type Project={id:string;title:string;kind:string;script:string;scenes:Scene[];characters:Character[]};
+async function request(url:string,init?:RequestInit){const r=await fetch(url,{...init,headers:{"Content-Type":"application/json",...(init?.headers||{})}});const d=await r.json();if(!r.ok)throw new Error(d.error||"وقع خطأ");return d;}
+export default function ProjectWorkspace(){
+ const params=useParams<{projectId:string}>();const router=useRouter();const id=params.projectId;
+ const [project,setProject]=useState<Project|null>(null);const [tab,setTab]=useState("السكريبت");const [script,setScript]=useState("");const [busy,setBusy]=useState(false);const [message,setMessage]=useState("");const [error,setError]=useState("");
+ const [sceneTitle,setSceneTitle]=useState("");const [characterName,setCharacterName]=useState("");
+ async function load(){try{const d=await request("/api/projects/"+id);setProject(d.project);setScript(d.project.script||"");}catch(e){setError(e instanceof Error?e.message:"تعذر تحميل المشروع");}}
+ useEffect(()=>{void load();},[id]);
+ async function saveScript(){setBusy(true);setError("");try{const d=await request("/api/projects/"+id,{method:"PATCH",body:JSON.stringify({script})});setProject(d.project);setMessage("تم حفظ السكريبت بنجاح");}catch(e){setError(e instanceof Error?e.message:"تعذر الحفظ");}finally{setBusy(false);}}
+ async function addScene(){if(!sceneTitle.trim())return;setBusy(true);try{await request("/api/projects/"+id+"/scenes",{method:"POST",body:JSON.stringify({title:sceneTitle.trim(),order:project?.scenes.length||0})});setSceneTitle("");await load();setMessage("تمت إضافة المشهد");}catch(e){setError(e instanceof Error?e.message:"تعذر إضافة المشهد");}finally{setBusy(false);}}
+ async function addCharacter(){if(!characterName.trim())return;setBusy(true);try{await request("/api/projects/"+id+"/characters",{method:"POST",body:JSON.stringify({name:characterName.trim()})});setCharacterName("");await load();setMessage("تمت إضافة الشخصية");}catch(e){setError(e instanceof Error?e.message:"تعذر إضافة الشخصية");}finally{setBusy(false);}}
+ async function remove(url:string){if(!confirm("واش متأكد من الحذف؟"))return;try{await request(url,{method:"DELETE"});await load();}catch(e){setError(e instanceof Error?e.message:"تعذر الحذف");}}
+ async function saveScene(s:Scene){try{await request("/api/projects/"+id+"/scenes/"+s.id,{method:"PATCH",body:JSON.stringify(s)});setMessage("تم حفظ المشهد");}catch(e){setError(e instanceof Error?e.message:"تعذر حفظ المشهد");}}
+ async function saveCharacter(c:Character){try{await request("/api/projects/"+id+"/characters/"+c.id,{method:"PATCH",body:JSON.stringify(c)});setMessage("تم حفظ الشخصية");}catch(e){setError(e instanceof Error?e.message:"تعذر حفظ الشخصية");}}
+ if(!project&&!error)return <main className="main"><p className="muted">جاري تحميل المشروع…</p></main>;
+ return <main className="main" style={{maxWidth:1100}}>
+ <button className="btn secondary" onClick={()=>router.push("/")}>← العودة للمشاريع</button>
+ {error&&<div className="card" style={{marginTop:14,color:"#ffaaaa"}}>{error}</div>}
+ {message&&<div className="card" style={{marginTop:14,color:"#a9e6bd"}}>{message}</div>}
+ {project&&<><header className="top" style={{marginTop:20}}><div><div className="eyebrow">FramePilot / مساحة المشروع</div><h1 className="h1">{project.title}</h1><div className="muted">{project.kind} · {project.scenes.length} مشاهد · {project.characters.length} شخصيات</div></div></header>
+ <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:18}}>{["السكريبت","المشاهد","الشخصيات"].map(t=><button key={t} className={tab===t?"btn":"btn secondary"} onClick={()=>setTab(t)}>{t}</button>)}</div>
+ {tab==="السكريبت"&&<section className="card"><h2 className="section-title">سكريبت القصة</h2><textarea className="field" rows={18} value={script} onChange={e=>setScript(e.target.value)} placeholder="كتب أو لصق السكريبت الكامل هنا…"/><button className="btn" disabled={busy} onClick={()=>void saveScript()}>{busy?"جاري الحفظ…":"حفظ السكريبت"}</button></section>}
+ {tab==="المشاهد"&&<section className="card"><h2 className="section-title">تقسيم القصة إلى مشاهد</h2><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><input className="field" style={{flex:1,minWidth:180}} value={sceneTitle} onChange={e=>setSceneTitle(e.target.value)} placeholder="عنوان المشهد الجديد"/><button className="btn" disabled={busy} onClick={()=>void addScene()}>إضافة مشهد</button></div>
+ {project.scenes.map((s,i)=><article className="card" key={s.id} style={{marginTop:12}}><div style={{display:"flex",justifyContent:"space-between",gap:8}}><b>المشهد {i+1}</b><button className="btn secondary" onClick={()=>void remove("/api/projects/"+id+"/scenes/"+s.id)}>حذف</button></div><label>العنوان</label><input className="field" value={s.title} onChange={e=>setProject(p=>p?({...p,scenes:p.scenes.map(x=>x.id===s.id?{...x,title:e.target.value}:x)}):p)}/><label>التعليق الصوتي</label><textarea className="field" rows={4} value={s.narration} onChange={e=>setProject(p=>p?({...p,scenes:p.scenes.map(x=>x.id===s.id?{...x,narration:e.target.value}:x)}):p)}/><label>وصف الصورة / Prompt</label><textarea className="field" rows={3} value={s.visualPrompt} onChange={e=>setProject(p=>p?({...p,scenes:p.scenes.map(x=>x.id===s.id?{...x,visualPrompt:e.target.value}:x)}):p)}/><button className="btn" onClick={()=>void saveScene(project.scenes.find(x=>x.id===s.id)!)}>حفظ المشهد</button></article>)}
+ {project.scenes.length===0&&<p className="muted">مازال ما زدتي حتى مشهد.</p>}</section>}
+ {tab==="الشخصيات"&&<section className="card"><h2 className="section-title">دليل الشخصيات واستمرارية الشكل</h2><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><input className="field" style={{flex:1,minWidth:180}} value={characterName} onChange={e=>setCharacterName(e.target.value)} placeholder="اسم الشخصية"/><button className="btn" onClick={()=>void addCharacter()}>إضافة شخصية</button></div>
+ {project.characters.map(c=><article className="card" key={c.id} style={{marginTop:12}}><div style={{display:"flex",justifyContent:"space-between"}}><b>{c.name}</b><button className="btn secondary" onClick={()=>void remove("/api/projects/"+id+"/characters/"+c.id)}>حذف</button></div><label>الاسم</label><input className="field" value={c.name} onChange={e=>setProject(p=>p?({...p,characters:p.characters.map(x=>x.id===c.id?{...x,name:e.target.value}:x)}):p)}/><label>الوصف والشكل</label><textarea className="field" rows={3} value={c.description} onChange={e=>setProject(p=>p?({...p,characters:p.characters.map(x=>x.id===c.id?{...x,description:e.target.value}:x)}):p)}/><label>Visual Bible / Prompt ثابت</label><textarea className="field" rows={3} value={c.visualBible} onChange={e=>setProject(p=>p?({...p,characters:p.characters.map(x=>x.id===c.id?{...x,visualBible:e.target.value}:x)}):p)}/><button className="btn" onClick={()=>void saveCharacter(project.characters.find(x=>x.id===c.id)!)}>حفظ الشخصية</button></article>)}
+ {project.characters.length===0&&<p className="muted">أضف الشخصيات الرئيسية باش تحافظ على نفس الشكل فالمشاهد.</p>}</section>}
+ </>}
+ </main>;
+}
