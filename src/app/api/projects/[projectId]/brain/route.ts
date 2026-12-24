@@ -64,11 +64,11 @@ export async function POST(req: Request, { params }: Context) {
 
     const project = await prisma.project.findUnique({ where: { id: projectId } });
     if (!project) return NextResponse.json({ error: "المشروع غير موجود" }, { status: 404 });
-    const provider = (process.env.AI_PROVIDER || (process.env.OPENROUTER_API_KEY ? "openrouter" : "openai")).toLowerCase();
-    const isOpenRouter = provider === "openrouter";
-    const apiKey = isOpenRouter ? process.env.OPENROUTER_API_KEY : process.env.OPENAI_API_KEY;
+    const provider = (process.env.AI_PROVIDER || (process.env.GEMINI_API_KEY ? "gemini" : "openai")).toLowerCase();
+    const isGemini = provider === "gemini";
+    const apiKey = isGemini ? process.env.GEMINI_API_KEY : process.env.OPENAI_API_KEY;
     if (!apiKey) {
-      const keyName = isOpenRouter ? "OPENROUTER_API_KEY" : "OPENAI_API_KEY";
+      const keyName = isGemini ? "GEMINI_API_KEY" : "OPENAI_API_KEY";
       return NextResponse.json({ error: "خاصك تزيد " + keyName + " فـ Vercel Environment Variables ومن بعد تعاود Deploy." }, { status: 503 });
     }
 
@@ -95,8 +95,8 @@ export async function POST(req: Request, { params }: Context) {
       "Create a complete story package: full script, synopsis, character bible, scene breakdown, paragraphs with speakers, visual prompts and voice profiles."
     ].join("\n\n");
 
-    const model = isOpenRouter
-      ? (process.env.OPENROUTER_MODEL || "openai/gpt-4.1-mini")
+    const model = isGemini
+      ? (process.env.GEMINI_MODEL || "gemini-2.5-flash")
       : (process.env.OPENAI_MODEL || "gpt-4.1-mini");
     const inputRate = Number(process.env.AI_INPUT_USD_PER_1M ?? process.env.OPENAI_INPUT_USD_PER_1M ?? (model.includes("gpt-4.1-mini") ? "0.40" : "0"));
     const outputRate = Number(process.env.AI_OUTPUT_USD_PER_1M ?? process.env.OPENAI_OUTPUT_USD_PER_1M ?? (model.includes("gpt-4.1-mini") ? "1.60" : "0"));
@@ -106,16 +106,14 @@ export async function POST(req: Request, { params }: Context) {
       return NextResponse.json({ error: "وصلتي للميزانية المحددة لهذا المشروع. زيد الحد من لوحة استهلاك الذكاء الاصطناعي قبل طلب جديد." }, { status: 429 });
     }
 
-    const endpoint = isOpenRouter
-      ? "https://openrouter.ai/api/v1/chat/completions"
+    const endpoint = isGemini
+      ? "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent"
       : "https://api.openai.com/v1/responses";
-    const requestBody = isOpenRouter
+    const requestBody = isGemini
       ? {
-          model,
-          messages: [{ role: "system", content: system }, { role: "user", content: user }],
-          response_format: { type: "json_schema", json_schema: { name: outputFormat.name, strict: true, schema: outputFormat.schema } },
-          provider: { require_parameters: true },
-          max_tokens: 16000
+          systemInstruction: { parts: [{ text: system }] },
+          contents: [{ role: "user", parts: [{ text: user }] }],
+          generationConfig: { responseMimeType: "application/json", maxOutputTokens: 16000 }
         }
       : {
           model,
@@ -128,16 +126,16 @@ export async function POST(req: Request, { params }: Context) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: "Bearer " + apiKey,
-        ...(isOpenRouter ? { "HTTP-Referer": process.env.OPENROUTER_SITE_URL || "https://ramepilot-studio.vercel.app", "X-Title": "FramePilot Studio", "X-OpenRouter-App-Visibility": "hidden" } : {})
+        ...(isGemini ? { "x-goog-api-key": apiKey } : { Authorization: "Bearer " + apiKey })
       },
       body: JSON.stringify(requestBody),
     });
 
     type UnifiedApiPayload = {
       output?: Array<{ content?: Array<{ type?: string; text?: string }> }>;
-      choices?: Array<{ message?: { content?: string | Array<{ type?: string; text?: string }> } }>;
-      usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number; prompt_tokens?: number; completion_tokens?: number };
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number };
+      usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number };
       error?: { message?: string } | string;
     };
     const payload: UnifiedApiPayload = await response.json();
@@ -147,19 +145,16 @@ export async function POST(req: Request, { params }: Context) {
       return NextResponse.json({ error: errorMessage || "فشل الاتصال بخدمة الذكاء الاصطناعي" }, { status: 502 });
     }
     const usage = payload.usage;
-    const inputTokens = usage?.input_tokens ?? usage?.prompt_tokens ?? 0;
-    const outputTokens = usage?.output_tokens ?? usage?.completion_tokens ?? 0;
-    const totalTokens = usage?.total_tokens ?? inputTokens + outputTokens;
+    const inputTokens = payload.usageMetadata?.promptTokenCount ?? usage?.input_tokens ?? 0;
+    const outputTokens = payload.usageMetadata?.candidatesTokenCount ?? usage?.output_tokens ?? 0;
+    const totalTokens = payload.usageMetadata?.totalTokenCount ?? usage?.total_tokens ?? inputTokens + outputTokens;
     const estimatedCostUsd = (inputTokens * inputRate + outputTokens * outputRate) / 1_000_000;
     if (totalTokens > 0) {
       await prisma.aiUsage.create({ data: { projectId, model: provider + ":" + model, inputTokens, outputTokens, totalTokens, estimatedCostUsd, operation: "central_brain" } });
     }
-    const openRouterContent = payload.choices?.[0]?.message?.content;
-    const outputText = typeof openRouterContent === "string"
-      ? openRouterContent
-      : Array.isArray(openRouterContent)
-        ? openRouterContent.find((item) => item.type === "text")?.text
-        : payload.output?.flatMap((item) => item.content ?? []).find((item) => item.type === "output_text")?.text;
+    const outputText = isGemini
+      ? payload.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("")
+      : payload.output?.flatMap((item) => item.content ?? []).find((item) => item.type === "output_text")?.text;
     if (!outputText) return NextResponse.json({ error: "الذكاء الاصطناعي ما رجعش نتيجة مكتملة. جرّب طلب أقصر." }, { status: 502 });
     const parsed = resultSchema.parse(JSON.parse(outputText));
 
