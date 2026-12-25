@@ -10,7 +10,12 @@ export async function GET() {
     });
     const payload = await response.json();
     if (!response.ok) return NextResponse.json({ error: payload?.error?.message || payload?.message || "تعذر تحميل أصوات Hakim." }, { status: 502 });
-    const voices = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : Array.isArray(payload?.voices) ? payload.voices : [];
+    const rows = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : Array.isArray(payload?.voices) ? payload.voices : Array.isArray(payload?.data?.voices) ? payload.data.voices : [];
+    const voices = rows.map((voice: Record<string, unknown>) => ({
+      ...voice,
+      id: typeof voice.id === "string" ? voice.id : typeof voice.voice_id === "string" ? voice.voice_id : "",
+      name: typeof voice.name === "string" ? voice.name : typeof voice.display_name === "string" ? voice.display_name : typeof voice.slug === "string" ? voice.slug : "صوت بدون اسم",
+    })).filter((voice: { id: string }) => Boolean(voice.id));
     return NextResponse.json({ voices });
   } catch {
     return NextResponse.json({ error: "تعذر الاتصال بخدمة Hakim." }, { status: 502 });
