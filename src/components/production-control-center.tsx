@@ -163,14 +163,14 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
         <p className="muted" style={{ fontSize: 12, marginBottom: 0 }}>{s.mode === "manual" ? "كل مرحلة كتبدأ غير بأمرك." : "النظام كيشغل توليد الصور ثم الصوت. المونتاج والرندر مازال قيد التطوير."}</p>
       </div>
       {stageCard("01", "السيناريو والتقسيم", "السكريبت، الفقرات، المشاهد والشخصيات المحفوظة.", s.script.percent, s.script.paragraphs + " فقرة · " + s.script.scenes + " مشهد · " + s.script.characters + " شخصية · " + s.script.scripts + " سكريبت", "فتح العقل المركزي", () => onNavigate("العقل المركزي"))}
-      {stageCard("02", "توليد الصور", "صور مرجعية للشخصيات ثم صور المشاهد. الصورة الناجحة كتتحفظ وما كتعاودش تتولد عند الاستكمال.", s.images.percent, s.images.completed + " صورة موجودة من أصل " + s.images.expected + " هدف", running === "images" ? (paused ? "استكمال" : "جاري التوليد…") : "ابدأ / استكمل توليد الصور", () => running === "images" ? togglePause() : void runImages(), running === "audio" || running === "all")}
-      {stageCard("03", "توليد الصوت", "نفس صوت الراوي لجميع الفقرات. الفقرات اللي عندها صوت محفوظ كتتجاوز.", s.audio.percent, s.audio.completed + " مقطع صوتي من أصل " + s.audio.expected + " فقرة", running === "audio" ? (paused ? "استكمال" : "جاري التوليد…") : "ابدأ / استكمل توليد الصوت", () => running === "audio" ? togglePause() : void runAudio(), running === "images" || running === "all")}
+      {stageCard("02", "توليد الصور", "صور مرجعية للشخصيات ثم صور المشاهد. الصورة الناجحة كتتحفظ وما كتعاودش تتولد عند الاستكمال.", s.images.percent, s.images.completed + " صورة موجودة من أصل " + s.images.expected + " هدف", running === "images" ? (paused ? "استكمال" : "إيقاف مؤقت") : "ابدأ / استكمل توليد الصور", () => running === "images" ? togglePause() : void runImages(), running === "audio" || running === "all")}
+      {stageCard("03", "توليد الصوت", "نفس صوت الراوي لجميع الفقرات. الفقرات اللي عندها صوت محفوظ كتتجاوز.", s.audio.percent, s.audio.completed + " مقطع صوتي من أصل " + s.audio.expected + " فقرة", running === "audio" ? (paused ? "استكمال" : "إيقاف مؤقت") : "ابدأ / استكمل توليد الصوت", () => running === "audio" ? togglePause() : void runAudio(), running === "images" || running === "all")}
       {stageCard("04", "المونتاج وتجميع الفيديو", "ربط الصور بالصوت، ترتيب المشاهد، الانتقالات والموسيقى.", 0, "قيد التطوير — ما كاين حتى فيديو كيتصدّر حالياً.", "قريباً: Video Studio", () => onNavigate("مكتبة الوسائط"), true)}
       {stageCard("05", "تصدير الفيديو", "إخراج MP4 بالجودة والقياس المختارين.", 0, "كيجي من بعد اكتمال المونتاج والرندر.", "قريباً: Export Center", () => {}, true)}
       <div className="card" style={{ marginTop: 12 }}>
         <b>تشغيل جميع المراحل المتاحة</b>
-        <p className="muted">كيكمل الصور الناقصة ثم يولّد الأصوات الناقصة، وكيحافظ على النتائج الناجحة. المونتاج والتصدير غادي نربطوهم فمرحلتهم.</p>
-        <button className="btn" disabled={!!running || !s.script.paragraphs} onClick={() => void runAllAvailable()}>▶ تشغيل الصور والصوت بالتتابع</button>
+        <p className="muted">فعّل نمط التشغيل الأوتوماتيكي، ثم اضغط الزر. كيكمّل الصور الناقصة ثم يولّد الأصوات الناقصة، وكيحافظ على النتائج الناجحة. المونتاج والتصدير غادي نربطوهم فمرحلتهم.</p>
+        <button className="btn" disabled={!!running || !s.script.paragraphs || s.mode !== "automatic"} onClick={() => void runAllAvailable()}>▶ تشغيل الصور والصوت بالتتابع</button>
         {running && <button className="btn secondary" style={{ marginInlineStart: 8 }} onClick={stopQueue}>إيقاف بعد المهمة الحالية</button>}
       </div>
     </>}
