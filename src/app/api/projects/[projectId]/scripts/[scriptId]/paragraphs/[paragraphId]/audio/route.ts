@@ -19,10 +19,15 @@ export async function POST(_req: Request, { params }: Context) {
     const voice = paragraph.script.project.narratorVoiceId;
     if (!voice) return NextResponse.json({ error: "اختار صوت الراوي من استوديو الصوت وحفظو أولاً." }, { status: 400 });
 
+    const model = process.env.HAKIM_TTS_MODEL || "hakim-fast-v1";
+    const payload: Record<string, string> = { model, voice, input, response_format: "mp3" };
+    if (model === "hakim-v3" && paragraph.script.project.narratorVoiceProfile) {
+      payload.voice_prompt = paragraph.script.project.narratorVoiceProfile;
+    }
     const response = await fetch("https://api.tryhakim.ai/v1/audio/speech", {
       method: "POST",
       headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", Accept: "audio/mpeg, application/json" },
-      body: JSON.stringify({ model: "hakim-fast-v1", voice, input, response_format: "mp3" }),
+      body: JSON.stringify(payload),
       cache: "no-store",
     });
     if (!response.ok) {
@@ -32,12 +37,12 @@ export async function POST(_req: Request, { params }: Context) {
       return NextResponse.json({ error: "Hakim رفض توليد الصوت (" + response.status + "): " + message.slice(0, 500) }, { status: 502 });
     }
     const contentType = response.headers.get("content-type") || "audio/mpeg";
-    if (!contentType.includes("audio")) return NextResponse.json({ error: "Hakim رجّع استجابة ماشي ملف صوتي." }, { status: 502 });
+    if (!contentType.includes("audio") && !contentType.includes("octet-stream")) return NextResponse.json({ error: "Hakim رجّع استجابة ماشي ملف صوتي." }, { status: 502 });
     const bytes = Buffer.from(await response.arrayBuffer());
     if (!bytes.length || bytes.length > 12 * 1024 * 1024) return NextResponse.json({ error: "حجم الملف الصوتي غير صالح أو كبير بزاف." }, { status: 502 });
     const audioUrl = "data:audio/mpeg;base64," + bytes.toString("base64");
     await prisma.scriptParagraph.update({ where: { id: paragraphId }, data: { audioUrl, status: "recorded" } });
-    return NextResponse.json({ ok: true, audioUrl, bytes: bytes.length });
+    return NextResponse.json({ ok: true, audioUrl, bytes: bytes.length, model, warning: response.headers.get("x-hakim-warnings") || "" });
   } catch (error) {
     console.error("FramePilot Hakim TTS error", error);
     return NextResponse.json({ error: error instanceof Error ? error.message : "وقع خطأ أثناء توليد الصوت." }, { status: 500 });
