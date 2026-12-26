@@ -15,6 +15,9 @@ export default function AISettingsPage() {
  const [saving,setSaving]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
+ const [geminiKeys,setGeminiKeys]=useState({primary:false,secondary:false});
+ const [geminiTesting,setGeminiTesting]=useState<"primary"|"secondary"|null>(null);
+ const [geminiResults,setGeminiResults]=useState<Record<string,string>>({});
  const configured=useMemo(()=>new Set(providers.filter(p=>p.configured).map(p=>p.name)),[providers]);
  async function load() {
   setLoading(true); setError("");
@@ -24,6 +27,7 @@ export default function AISettingsPage() {
    if(!r.ok) throw new Error(d.error||"تعذر تحميل الإعدادات");
    setProviders(d.providers||[]);
    setSettings(d.settings||initial);
+   setGeminiKeys(d.geminiKeys||{primary:false,secondary:false});
   } catch(e) { setError(e instanceof Error?e.message:"وقع خطأ أثناء التحميل"); }
   finally { setLoading(false); }
  }
@@ -31,6 +35,18 @@ export default function AISettingsPage() {
  function change<K extends keyof Settings>(key:K,value:Settings[K]) { setSettings(old=>({...old,[key]:value})); }
  function selectText(provider:Settings["textProvider"]) { change("textProvider",provider); change("textModel",defaults[provider]); }
  function selectImage(provider:Settings["imageProvider"]) { change("imageProvider",provider); change("imageModel",defaults[provider]); }
+ async function testGemini(slot:"primary"|"secondary") {
+  setGeminiTesting(slot);
+  setGeminiResults(old=>({...old,[slot]:"جاري اختبار الاتصال..."}));
+  try {
+   const r=await fetch("/api/settings/ai/test-gemini",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({slot})});
+   const d=await r.json();
+   if(!r.ok||!d.ok) throw new Error(d.error||"فشل الاختبار");
+   setGeminiResults(old=>({...old,[slot]:`✓ ${d.message} الموديل: ${d.model} — الرد: ${d.reply}`}));
+  } catch(e) {
+   setGeminiResults(old=>({...old,[slot]:`✕ ${e instanceof Error?e.message:"وقع خطأ أثناء الاختبار"}`}));
+  } finally { setGeminiTesting(null); }
+ }
  async function save() {
   setSaving(true); setError(""); setNotice("");
   try {
@@ -56,6 +72,19 @@ export default function AISettingsPage() {
   </section>
   {error&&<div className="card" style={{marginTop:16,borderColor:"#874c58",color:"#ffb7c0"}}>{error}</div>}
   {notice&&<div className="card" style={{marginTop:16,borderColor:"#28785d",color:"#8ce0bb"}}>{notice}</div>}
+  <section style={{...card,marginTop:18}}>
+   <div className="eyebrow">GEMINI / CONNECTION TEST</div>
+   <h2 className="section-title">اختبار مفاتيح Gemini</h2>
+   <p className="muted" style={{fontSize:12,lineHeight:1.8}}>كل زر كيدير طلب صغير للموديل باش نتأكدو من صلاحية المفتاح والاتصال. المفتاح ما كيبانش فالمتصفح، والاختبار ما كينشئ لا قصة لا صور.</p>
+   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(230px,1fr))",gap:12,marginTop:14}}>
+    {([{slot:"primary" as const,title:"المفتاح الأول",env:"GEMINI_API_KEY",ready:geminiKeys.primary},{slot:"secondary" as const,title:"المفتاح الثاني",env:"GEMINI_API_KEY_2",ready:geminiKeys.secondary}]).map(item=><div key={item.slot} style={{background:"#0b1320",border:"1px solid #26364b",borderRadius:12,padding:14}}>
+     <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center"}}><strong>{item.title}</strong><span style={{fontSize:11,color:item.ready?"#78dfb7":"#ffc17d"}}>{item.ready?"موجود فالسيرفر":"مازال ما مهيأش"}</span></div>
+     <div className="muted" style={{fontSize:11,marginTop:8}}>{item.env}</div>
+     <button className="btn secondary" style={{marginTop:12,width:"100%"}} onClick={()=>void testGemini(item.slot)} disabled={geminiTesting!==null}>{geminiTesting===item.slot?"جاري الاختبار…":"اختبار الاتصال"}</button>
+     {geminiResults[item.slot]&&<p style={{fontSize:12,lineHeight:1.7,marginTop:10,overflowWrap:"anywhere",color:geminiResults[item.slot].startsWith("✓")?"#8ce0bb":"#ffb7c0"}}>{geminiResults[item.slot]}</p>}
+    </div>)}
+   </div>
+  </section>
   <section style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,300px),1fr))",gap:14,marginTop:18}}>
    <article style={card}>
     <div className="eyebrow">01 / TEXT GENERATION</div><h2 className="section-title">الكتابة والقصص</h2><p className="muted" style={{fontSize:13,lineHeight:1.8}}>المزوّد المستخدم في Central Brain لإنشاء القصص والسكريبتات.</p>
