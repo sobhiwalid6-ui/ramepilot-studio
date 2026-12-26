@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import Link from "next/link";
 
 type ProviderName = "gemini" | "openai" | "anthropic" | "pollinations" | "hakim";
@@ -41,10 +41,9 @@ export default function AISettingsPage() {
   } catch(e) { setError(e instanceof Error?e.message:"وقع خطأ أثناء الحفظ"); }
   finally { setSaving(false); }
  }
- const field:React.CSSProperties={width:"100%",marginTop:8,background:"#0b1320",border:"1px solid #26364b",borderRadius:10,color:"#edf3fb",padding:"12px 13px",fontSize:14};
+ const field:CSSProperties={width:"100%",marginTop:8,background:"#0b1320",border:"1px solid #26364b",borderRadius:10,color:"#edf3fb",padding:"12px 13px",fontSize:14};
  const label:React.CSSProperties={display:"block",fontSize:13,color:"#b8c4d6",marginTop:14};
  const card:React.CSSProperties={background:"#101a29",border:"1px solid #26364b",borderRadius:16,padding:18,minWidth:0};
- const status=(name:ProviderName)=>providers.find(p=>p.name===name);
  const providerOption=(name:ProviderName,title:string)=><option value={name} disabled={!configured.has(name)}>{title}{configured.has(name)?"":" — المفتاح غير مهيأ"}</option>;
  return <main className="main" style={{maxWidth:1180}}>
   <div className="mobile-head"><Link href="/" className="brand" style={{textDecoration:"none"}}>Frame<span>Pilot</span></Link><span className="pill">AI CONTROL</span></div>
