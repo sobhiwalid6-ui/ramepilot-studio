@@ -20,7 +20,7 @@ const fixedModels = {
 
 export async function GET() {
   const [settings, providers] = await Promise.all([getAISettings(), Promise.resolve(getProviderStatus())]);
-  return NextResponse.json({ settings, providers });
+  return NextResponse.json({ settings, providers, geminiKeys: { primary: !!process.env.GEMINI_API_KEY, secondary: !!process.env.GEMINI_API_KEY_2 } });
 }
 
 export async function PATCH(req: Request) {
