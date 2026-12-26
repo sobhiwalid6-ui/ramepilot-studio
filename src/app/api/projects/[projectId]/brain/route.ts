@@ -99,8 +99,10 @@ export async function POST(req: Request, { params }: Context) {
     ].join("\n\n");
 
     const model = aiSettings.textModel;
-    const inputRate = Number(process.env.AI_INPUT_USD_PER_1M ?? process.env.OPENAI_INPUT_USD_PER_1M ?? (model.includes("gpt-4.1-mini") ? "0.40" : "0"));
-    const outputRate = Number(process.env.AI_OUTPUT_USD_PER_1M ?? process.env.OPENAI_OUTPUT_USD_PER_1M ?? (model.includes("gpt-4.1-mini") ? "1.60" : "0"));
+    const defaultInputRate = provider === "openai" && model.includes("gpt-4.1-mini") ? "0.40" : "0";
+    const defaultOutputRate = provider === "openai" && model.includes("gpt-4.1-mini") ? "1.60" : "0";
+    const inputRate = Number(process.env.AI_INPUT_USD_PER_1M ?? (provider === "openai" ? process.env.OPENAI_INPUT_USD_PER_1M : provider === "anthropic" ? process.env.ANTHROPIC_INPUT_USD_PER_1M : process.env.GEMINI_INPUT_USD_PER_1M) ?? defaultInputRate);
+    const outputRate = Number(process.env.AI_OUTPUT_USD_PER_1M ?? (provider === "openai" ? process.env.OPENAI_OUTPUT_USD_PER_1M : provider === "anthropic" ? process.env.ANTHROPIC_OUTPUT_USD_PER_1M : process.env.GEMINI_OUTPUT_USD_PER_1M) ?? defaultOutputRate);
     const priorUsage = await prisma.aiUsage.aggregate({ where: { projectId }, _sum: { estimatedCostUsd: true } });
     const spentBefore = priorUsage._sum.estimatedCostUsd || 0;
     if (inputRate > 0 && outputRate > 0 && spentBefore >= project.aiBudgetUsd) {
