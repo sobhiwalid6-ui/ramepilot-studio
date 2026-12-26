@@ -248,7 +248,7 @@ export default function VideoEditorPage() {
     }
   }
 
-  async function exportVideo(clipsToExport: Clip[] = renderClips) {
+  async function exportVideo(clipsToExport: Clip[] = clips) {
     const renderClips = clipsToExport;
     if (rendering || !renderClips.length || !project) return;
     if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) {
