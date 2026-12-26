@@ -62,6 +62,7 @@ export async function POST(req: Request, { params }: Context) {
       language: z.string().trim().min(2).max(40).default("Arabic"),
       style: z.string().trim().max(500).default("cinematic storytelling"),
       targetMinutes: z.number().int().min(1).max(180).default(15),
+      mode: z.enum(["full_package", "script_only"]).default("full_package"),
     }).parse(await req.json());
 
     const project = await prisma.project.findUnique({ where: { id: projectId } });
@@ -79,6 +80,7 @@ export async function POST(req: Request, { params }: Context) {
     const system = [
       "You are FramePilot Central Brain, an expert showrunner, screenwriter, story editor, character designer and production planner.",
       "Create original, coherent, production-ready story packages. Preserve cause and effect, character continuity, chronology and emotional arcs.",
+      ...(body.mode === "script_only" ? ["SCRIPT-ONLY MODE: create only the complete polished script. Return empty characters and scenes arrays. Do not create scene breakdown, character profiles, paragraphs, or image prompts."] : []),
       "Write the complete script in the requested language. Do not summarize the script. Make scenes in chronological order. Each scene must contain 2-6 meaningful narration/dialogue paragraphs.",
       "Every paragraph speakerName must be either an exact character name from characters or the literal 'الراوي'. If a character speaks, use their exact name.",
       "Character visualBible must be a detailed stable appearance prompt with age range, face, hair, body, clothing, palette and distinctive features. Do NOT create character-specific voice identities; set every character voiceProfile to an empty string because the whole project uses one shared narrator voice.",
@@ -96,7 +98,7 @@ export async function POST(req: Request, { params }: Context) {
       "LANGUAGE: " + body.language,
       "STYLE: " + body.style,
       "TARGET DURATION: approximately " + body.targetMinutes + " minutes.",
-      "Create a complete story package: full script, synopsis, character visual bible, scene breakdown, paragraphs with speaker attribution, visual prompts, and no per-character voice profiles. All spoken content uses the single shared project narrator voice."
+      body.mode === "script_only" ? "Create only a complete, polished, coherent script in continuous story form. Return empty characters and scenes arrays. Do not split into scenes or paragraphs and do not create character profiles." : "Create a complete story package: full script, synopsis, character visual bible, scene breakdown, paragraphs with speaker attribution, visual prompts, and no per-character voice profiles. All spoken content uses the single shared project narrator voice."
     ].join("\n\n");
 
     const model = aiSettings.textModel;
@@ -200,6 +202,11 @@ export async function POST(req: Request, { params }: Context) {
     }
     if (!outputText) return NextResponse.json({ error: "الذكاء الاصطناعي ما رجعش نتيجة مكتملة. جرّب طلب أقصر." }, { status: 502 });
     const parsed = resultSchema.parse(JSON.parse(outputText));
+
+    if (body.mode === "script_only") {
+      const script = await prisma.script.create({ data: { projectId, title: parsed.title, content: parsed.script } });
+      return NextResponse.json({ ok: true, mode: "script_only", premise: parsed.premise, synopsis: parsed.synopsis, scriptId: script.id, title: script.title, characters: 0, scenes: 0, paragraphs: 0 }, { status: 201 });
+    }
 
     const saved = await prisma.$transaction(async (tx) => {
       const script = await tx.script.create({
