@@ -9,7 +9,8 @@ type ImageAsset = { id: string; dataUrl: string; prompt: string; model: string; 
 type Paragraph = { id: string; text: string; order: number; sceneId?: string | null; audioUrl?: string | null };
 type Script = { id: string; title: string; paragraphs: Paragraph[] };
 type Project = { id: string; title: string; scenes: Scene[] };
-type Clip = { sceneId: string; imageId: string; paragraphId: string; duration: number; showCaption: boolean };
+type Clip = { sceneId: string; imageId: string; paragraphIds: string[]; duration: number; showCaption: boolean };
+type DecodedAudio = { paragraphId: string; buffer: AudioBuffer };
 
 async function readJson(url: string) {
   const response = await fetch(url, { cache: "no-store" });
@@ -18,7 +19,13 @@ async function readJson(url: string) {
   return data;
 }
 
-function wait(ms: number) { return new Promise(resolve => window.setTimeout(resolve, ms)); }
+function safeName(value: string) {
+  return value.normalize("NFKD").replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "framepilot-video";
+}
+
+function estimateNarrationDuration(text: string) {
+  return Math.max(4, Math.min(30, Math.ceil(text.trim().split(/\s+/).filter(Boolean).length / 2.35)));
+}
 
 export default function VideoEditorPage() {
   const params = useParams<{ projectId: string }>();
@@ -29,19 +36,22 @@ export default function VideoEditorPage() {
   const [clips, setClips] = useState<Clip[]>([]);
   const [loading, setLoading] = useState(true);
   const [rendering, setRendering] = useState(false);
+  const [autoBuilding, setAutoBuilding] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [previewClip, setPreviewClip] = useState(0);
   const [format, setFormat] = useState<"landscape" | "portrait">("landscape");
+  const [quality, setQuality] = useState<"720" | "1080">("1080");
+  const [fps, setFps] = useState<24 | 30>(30);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const recorderRef = useRef<MediaRecorder | null>(null);
+  const cancelRef = useRef(false);
 
-  const paragraphs = useMemo(() => scripts.flatMap(script => script.paragraphs || []), [scripts]);
+  const paragraphs = useMemo(() => scripts.flatMap(script => script.paragraphs || []).sort((a,b)=>a.order-b.order), [scripts]);
   const totalDuration = useMemo(() => clips.reduce((sum, clip) => sum + clip.duration, 0), [clips]);
   const currentClip = clips[previewClip];
   const currentScene = project?.scenes.find(scene => scene.id === currentClip?.sceneId);
   const currentImage = images.find(image => image.id === currentClip?.imageId);
-  const currentParagraph = paragraphs.find(paragraph => paragraph.id === currentClip?.paragraphId);
+  const currentParagraphs = paragraphs.filter(item => currentClip?.paragraphIds.includes(item.id));
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -55,15 +65,16 @@ export default function VideoEditorPage() {
       const nextProject = projectData.project as Project;
       const nextImages = (imageData.images || []) as ImageAsset[];
       const nextScripts = (scriptData.scripts || []) as Script[];
-      const nextParagraphs = nextScripts.flatMap(script => script.paragraphs || []);
+      const nextParagraphs = nextScripts.flatMap((script: Script) => script.paragraphs || []).sort((a: Paragraph,b: Paragraph)=>a.order-b.order);
       setProject(nextProject);
       setImages(nextImages);
       setScripts(nextScripts);
-      setClips((nextProject.scenes || []).slice().sort((a, b) => a.order - b.order).map(scene => {
-        const image = nextImages.find(asset => asset.scene?.id === scene.id) || nextImages.find(asset => !!asset.character);
-        const paragraph = nextParagraphs.find(item => item.sceneId === scene.id) || nextParagraphs.find(item => !item.sceneId && item.text.trim());
-        return { sceneId: scene.id, imageId: image?.id || "", paragraphId: paragraph?.id || "", duration: 6, showCaption: true };
-      }));
+      const initial = (nextProject.scenes || []).slice().sort((a: Scene,b: Scene)=>a.order-b.order).map((scene: Scene) => {
+        const image = nextImages.find((asset: ImageAsset) => asset.scene?.id === scene.id) || nextImages.find((asset: ImageAsset) => !!asset.character);
+        const assigned = nextParagraphs.filter((item: Paragraph) => item.sceneId === scene.id);
+        return { sceneId: scene.id, imageId: image?.id || "", paragraphIds: assigned.map((item: Paragraph)=>item.id), duration: estimateNarrationDuration(assigned.map((item: Paragraph)=>item.text).join(" ") || scene.narration), showCaption: true };
+      });
+      setClips(initial);
     } catch (e) {
       setError(e instanceof Error ? e.message : "تعذر تحميل المحرر");
     } finally {
@@ -72,6 +83,55 @@ export default function VideoEditorPage() {
   }, [projectId]);
 
   useEffect(() => { void load(); }, [load]);
+
+  const autoAssemble = useCallback(async () => {
+    if (!project) return;
+    setAutoBuilding(true);
+    setError("");
+    setStatus("كنرتبو المشاهد ونربطو الصور والتسجيلات تلقائياً…");
+    try {
+      const next = await Promise.all(project.scenes.slice().sort((a,b)=>a.order-b.order).map(async (scene) => {
+        const image = images.find(asset => asset.scene?.id === scene.id)
+          || images.find(asset => asset.character && paragraphs.some(p => p.sceneId === scene.id && p.text.toLowerCase().includes(asset.character!.name.toLowerCase())))
+          || images.find(asset => !!asset.character)
+          || images[0];
+        const assigned = paragraphs.filter(p => p.sceneId === scene.id);
+        const chosen = assigned.length ? assigned : [];
+        let audioSeconds = 0;
+        for (const paragraph of chosen) {
+          if (!paragraph.audioUrl) continue;
+          try {
+            const audio = new Audio(paragraph.audioUrl);
+            audio.preload = "metadata";
+            await new Promise<void>((resolve) => {
+              const done = () => resolve();
+              audio.onloadedmetadata = done;
+              audio.onerror = done;
+              window.setTimeout(done, 3500);
+            });
+            if (Number.isFinite(audio.duration)) audioSeconds += audio.duration;
+          } catch {}
+        }
+        const narration = chosen.map(p=>p.text).join(" ") || scene.narration;
+        return {
+          sceneId: scene.id,
+          imageId: image?.id || "",
+          paragraphIds: chosen.map(p=>p.id),
+          duration: Math.max(4, Math.ceil(audioSeconds || estimateNarrationDuration(narration))),
+          showCaption: true,
+        } satisfies Clip;
+      }));
+      setClips(next);
+      setPreviewClip(0);
+      const missing = next.filter(clip=>!clip.imageId).length;
+      const noAudio = next.reduce((sum,clip)=>sum+clip.paragraphIds.filter(id=>!paragraphs.find(p=>p.id===id)?.audioUrl).length,0);
+      setStatus("وجدنا ترتيب تلقائي لـ "+next.length+" مشهد. "+(missing ? missing+" مشهد خاصو صورة. " : "الصور مربوطة. ")+(noAudio ? noAudio+" فقرة مازال ما عندهاش تسجيل صوتي." : "التسجيلات المتوفرة مربوطة."));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر تجهيز المونتاج التلقائي");
+    } finally {
+      setAutoBuilding(false);
+    }
+  }, [project, images, paragraphs]);
 
   function updateClip(index: number, patch: Partial<Clip>) {
     setClips(current => current.map((clip, i) => i === index ? { ...clip, ...patch } : clip));
@@ -88,33 +148,36 @@ export default function VideoEditorPage() {
     setPreviewClip(target);
   }
 
-  function drawFrame(ctx: CanvasRenderingContext2D, image: HTMLImageElement | null, width: number, height: number, title: string, caption: string) {
-    const gradient = ctx.createLinearGradient(0, 0, width, height);
-    gradient.addColorStop(0, "#111827");
-    gradient.addColorStop(1, "#05070c");
-    ctx.fillStyle = gradient;
+  function drawFrame(ctx: CanvasRenderingContext2D, image: HTMLImageElement | null, width: number, height: number, title: string, caption: string, progress: number, fade: number) {
+    ctx.fillStyle = "#070a12";
     ctx.fillRect(0, 0, width, height);
     if (image) {
-      const scale = Math.max(width / image.width, height / image.height);
+      const scale = Math.max(width / image.width, height / image.height) * (1.02 + progress * 0.055);
       const w = image.width * scale;
       const h = image.height * scale;
-      ctx.drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
+      const drift = (progress - 0.5) * width * 0.025;
+      ctx.drawImage(image, (width - w) / 2 + drift, (height - h) / 2, w, h);
     }
-    const bandHeight = Math.round(height * 0.23);
+    const bandHeight = Math.round(height * 0.25);
     const band = ctx.createLinearGradient(0, height - bandHeight, 0, height);
     band.addColorStop(0, "rgba(0,0,0,0)");
-    band.addColorStop(0.28, "rgba(0,0,0,.72)");
-    band.addColorStop(1, "rgba(0,0,0,.9)");
+    band.addColorStop(0.25, "rgba(0,0,0,.68)");
+    band.addColorStop(1, "rgba(0,0,0,.92)");
     ctx.fillStyle = band;
     ctx.fillRect(0, height - bandHeight, width, bandHeight);
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, fade));
     ctx.textAlign = "right";
     ctx.direction = "rtl";
     ctx.fillStyle = "#ffffff";
-    ctx.font = "bold " + Math.round(height * 0.035) + "px Arial";
-    ctx.fillText(title, width - width * 0.055, height - bandHeight * 0.62, width * 0.88);
+    ctx.font = "bold " + Math.round(height * 0.038) + "px Arial";
+    ctx.shadowColor = "rgba(0,0,0,.8)";
+    ctx.shadowBlur = 12;
+    ctx.fillText(title, width - width * 0.055, height - bandHeight * 0.60, width * 0.88);
     if (caption) {
-      ctx.fillStyle = "#e7eaf2";
-      ctx.font = Math.round(height * 0.025) + "px Arial";
+      ctx.shadowBlur = 5;
+      ctx.fillStyle = "#f1f3f8";
+      ctx.font = Math.round(height * 0.026) + "px Arial";
       const words = caption.split(/\s+/);
       const lines: string[] = [];
       let line = "";
@@ -125,185 +188,241 @@ export default function VideoEditorPage() {
         if (lines.length === 2) break;
       }
       if (line && lines.length < 2) lines.push(line);
-      lines.forEach((text, i) => ctx.fillText(text, width - width * 0.055, height - height * 0.045 - (lines.length - 1 - i) * height * 0.034, width * 0.88));
+      lines.forEach((text, i) => ctx.fillText(text, width - width * 0.055, height - height * 0.045 - (lines.length - 1 - i) * height * 0.036, width * 0.88));
+    }
+    ctx.restore();
+    if (fade < 1) {
+      ctx.fillStyle = "rgba(0,0,0," + (1 - fade) + ")";
+      ctx.fillRect(0,0,width,height);
     }
   }
 
   async function exportVideo() {
-    if (rendering || !clips.length) return;
+    if (rendering || !clips.length || !project) return;
     if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) {
-      setError("المتصفح ديالك ما كيدعمش تسجيل الفيديو من Canvas. جرّب Chrome حديث.");
+      setError("المتصفح ما كيدعمش تسجيل الفيديو. استعمل Chrome أو Edge حديث على الحاسوب.");
       return;
     }
     const missingImages = clips.filter(clip => !clip.imageId || !images.some(image => image.id === clip.imageId));
     if (missingImages.length) {
-      setError("اختار صورة لكل مشهد قبل التصدير.");
+      setError("المونتاج التلقائي لقى مشاهد بلا صور. ولد أو اختار صورة لكل مشهد.");
       return;
     }
     setRendering(true);
+    cancelRef.current = false;
     setError("");
-    setStatus("كنوجد الفيديو…");
+    setStatus("كنحضرو ملفات الفيديو والصوت…");
     let audioContext: AudioContext | null = null;
     let recorder: MediaRecorder | null = null;
     let canvasStream: MediaStream | null = null;
+    const imageCache = new Map<string, HTMLImageElement>();
     try {
-      const width = format === "landscape" ? 1280 : 720;
-      const height = format === "landscape" ? 720 : 1280;
+      const width = format === "landscape" ? (quality === "1080" ? 1920 : 1280) : (quality === "1080" ? 1080 : 720);
+      const height = format === "landscape" ? (quality === "1080" ? 1080 : 720) : (quality === "1080" ? 1920 : 1280);
       const canvas = canvasRef.current || document.createElement("canvas");
       canvas.width = width;
       canvas.height = height;
-      const ctx = canvas.getContext("2d");
+      const ctx = canvas.getContext("2d", { alpha: false });
       if (!ctx) throw new Error("تعذر تجهيز مساحة الفيديو.");
-      canvasStream = canvas.captureStream(30);
-      const tracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
-      const clipsWithAudio = clips.map(clip => ({ clip, paragraph: paragraphs.find(item => item.id === clip.paragraphId) })).filter(item => !!item.paragraph?.audioUrl);
-      if (clipsWithAudio.length) {
-        audioContext = new AudioContext();
-        const destination = audioContext.createMediaStreamDestination();
-        tracks.push(...destination.stream.getAudioTracks());
-        const mimeTypes = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
-        const mimeType = mimeTypes.find(type => MediaRecorder.isTypeSupported(type));
-        const chunks: BlobPart[] = [];
-        recorder = new MediaRecorder(new MediaStream(tracks), mimeType ? { mimeType } : undefined);
-        recorderRef.current = recorder;
-        recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-        const stopped = new Promise<Blob>((resolve, reject) => {
-          recorder!.onstop = () => resolve(new Blob(chunks, { type: recorder!.mimeType || "video/webm" }));
-          recorder!.onerror = () => reject(new Error("وقع خطأ أثناء تسجيل الفيديو."));
-        });
-        recorder.start(250);
-        for (let i = 0; i < clips.length; i++) {
-          const clip = clips[i];
-          const scene = project!.scenes.find(item => item.id === clip.sceneId);
-          const imageAsset = images.find(item => item.id === clip.imageId);
-          const paragraph = paragraphs.find(item => item.id === clip.paragraphId);
-          const image = new Image();
-          image.src = imageAsset!.dataUrl;
-          await image.decode();
-          let buffer: AudioBuffer | null = null;
-          if (paragraph?.audioUrl) {
-            const audioResponse = await fetch(paragraph.audioUrl);
-            if (!audioResponse.ok) throw new Error("تعذر تحميل الصوت للمشهد: " + (scene?.title || (i + 1)));
-            buffer = await audioContext.decodeAudioData(await audioResponse.arrayBuffer());
-          }
-          const source = buffer ? audioContext.createBufferSource() : null;
-          if (source && buffer) { source.buffer = buffer; source.connect(destination); source.start(); }
-          setStatus("كنركّب المشهد " + (i + 1) + " من " + clips.length + "…");
-          const start = performance.now();
-          await new Promise<void>(resolve => {
-            const frame = () => {
-              drawFrame(ctx, image, width, height, scene?.title || "مشهد", clip.showCaption ? paragraph?.text || scene?.narration || "" : "");
-              if (performance.now() - start < Math.max(2, clip.duration) * 1000) requestAnimationFrame(frame);
-              else resolve();
-            };
-            requestAnimationFrame(frame);
-          });
-          source?.stop();
-        }
-        recorder.stop();
-        const blob = await stopped;
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.download = ((project?.title || "framepilot-video").replace(/[^a-zA-Z0-9_-]+/g, "-") || "framepilot-video") + ".webm";
-        anchor.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-        setStatus("الفيديو واجد وتحمل بصيغة WebM. تقدر تشغلو مباشرة أو تحولو لـ MP4 بأداة مجانية.");
-      } else {
-        const mimeTypes = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
-        const mimeType = mimeTypes.find(type => MediaRecorder.isTypeSupported(type));
-        const chunks: BlobPart[] = [];
-        recorder = new MediaRecorder(canvasStream, mimeType ? { mimeType } : undefined);
-        recorderRef.current = recorder;
-        recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-        const stopped = new Promise<Blob>((resolve, reject) => {
-          recorder!.onstop = () => resolve(new Blob(chunks, { type: recorder!.mimeType || "video/webm" }));
-          recorder!.onerror = () => reject(new Error("وقع خطأ أثناء تسجيل الفيديو."));
-        });
-        recorder.start(250);
-        for (let i = 0; i < clips.length; i++) {
-          const clip = clips[i];
-          const scene = project!.scenes.find(item => item.id === clip.sceneId);
-          const imageAsset = images.find(item => item.id === clip.imageId);
-          const paragraph = paragraphs.find(item => item.id === clip.paragraphId);
-          const image = new Image();
-          image.src = imageAsset!.dataUrl;
-          await image.decode();
-          setStatus("كنركّب المشهد " + (i + 1) + " من " + clips.length + "…");
-          const start = performance.now();
-          await new Promise<void>(resolve => {
-            const frame = () => {
-              drawFrame(ctx, image, width, height, scene?.title || "مشهد", clip.showCaption ? paragraph?.text || scene?.narration || "" : "");
-              if (performance.now() - start < Math.max(2, clip.duration) * 1000) requestAnimationFrame(frame);
-              else resolve();
-            };
-            requestAnimationFrame(frame);
-          });
-        }
-        recorder.stop();
-        const blob = await stopped;
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.download = (project?.title || "framepilot-video").replace(/[^\p{L}\p{N}_-]+/gu, "-") + ".webm";
-        anchor.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-        setStatus("الفيديو واجد وتحمل بصيغة WebM بلا صوت. تقدر تضيف الصوت للمشاهد ثم تعاود التصدير.");
+      for (const clip of clips) {
+        const asset = images.find(image=>image.id===clip.imageId)!;
+        const image = new Image();
+        image.src = asset.dataUrl;
+        await image.decode();
+        imageCache.set(clip.sceneId,image);
       }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "تعذر تصدير الفيديو");
+      const audioBuffers = new Map<string, AudioBuffer>();
+      const audioParagraphs = clips.flatMap(clip=>clip.paragraphIds.map(id=>paragraphs.find(p=>p.id===id)).filter((p): p is Paragraph=>!!p?.audioUrl));
+      if (audioParagraphs.length) {
+        audioContext = new AudioContext();
+        for (let i=0;i<audioParagraphs.length;i++) {
+          if (cancelRef.current) throw new Error("توقف التصدير بطلبك.");
+          const paragraph=audioParagraphs[i];
+          if (audioBuffers.has(paragraph.id)) continue;
+          setStatus("كنحمّلو الصوت "+(i+1)+" من "+audioParagraphs.length+"…");
+          const response=await fetch(paragraph.audioUrl!);
+          if(!response.ok) throw new Error("تعذر تحميل تسجيل صوتي. تأكد أن رابط الصوت مازال صالحاً.");
+          audioBuffers.set(paragraph.id,await audioContext.decodeAudioData(await response.arrayBuffer()));
+        }
+      }
+      const durationByScene = new Map<string,number>();
+      for(const clip of clips) {
+        const audioDuration=clip.paragraphIds.reduce((sum,id)=>sum+(audioBuffers.get(id)?.duration||0),0);
+        durationByScene.set(clip.sceneId,Math.max(clip.duration,audioDuration||clip.duration));
+      }
+      const totalSeconds=clips.reduce((sum,clip)=>sum+(durationByScene.get(clip.sceneId)||clip.duration),0);
+      canvasStream=canvas.captureStream(fps);
+      const tracks:MediaStreamTrack[]=[...canvasStream.getVideoTracks()];
+      if(audioContext) {
+        const destination=audioContext.createMediaStreamDestination();
+        tracks.push(...destination.stream.getAudioTracks());
+        const mimeTypes=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];
+        const mimeType=mimeTypes.find(type=>MediaRecorder.isTypeSupported(type));
+        recorder=new MediaRecorder(new MediaStream(tracks),mimeType?{mimeType,videoBitsPerSecond:quality==="1080"?8000000:5000000}:undefined);
+        const chunks:BlobPart[]=[];
+        recorder.ondataavailable=event=>{if(event.data.size)chunks.push(event.data);};
+        const stopped=new Promise<Blob>((resolve,reject)=>{
+          recorder!.onstop=()=>resolve(new Blob(chunks,{type:recorder!.mimeType||"video/webm"}));
+          recorder!.onerror=()=>reject(new Error("وقع خطأ أثناء تسجيل الفيديو."));
+        });
+        recorder.start(1000);
+        let globalOffset=0;
+        for(let i=0;i<clips.length;i++) {
+          if(cancelRef.current) throw new Error("توقف التصدير بطلبك.");
+          const clip=clips[i];
+          const scene=project.scenes.find(item=>item.id===clip.sceneId);
+          const image=imageCache.get(clip.sceneId)||null;
+          const duration=durationByScene.get(clip.sceneId)||clip.duration;
+          let audioOffset=audioContext.currentTime;
+          for(const id of clip.paragraphIds) {
+            const buffer=audioBuffers.get(id);
+            if(!buffer) continue;
+            const source=audioContext.createBufferSource();
+            source.buffer=buffer;
+            source.connect(destination);
+            source.start(audioOffset);
+            audioOffset+=buffer.duration;
+          }
+          setStatus("كنركبو المشهد "+(i+1)+" من "+clips.length+" · "+Math.round((globalOffset/Math.max(totalSeconds,1))*100)+"%");
+          const start=performance.now();
+          await new Promise<void>(resolve=>{
+            const frame=()=>{
+              if(cancelRef.current){resolve();return;}
+              const elapsed=(performance.now()-start)/1000;
+              const progress=Math.min(1,elapsed/duration);
+              const fade=Math.min(1,elapsed/0.55,(duration-elapsed)/0.45);
+              const selected=paragraphs.filter(p=>clip.paragraphIds.includes(p.id));
+              const caption=selected.map(p=>p.text).join(" ")||scene?.narration||"";
+              drawFrame(ctx,image,width,height,scene?.title||"مشهد",clip.showCaption?caption:"",progress,fade);
+              if(elapsed<duration) requestAnimationFrame(frame); else resolve();
+            };
+            requestAnimationFrame(frame);
+          });
+          globalOffset+=duration;
+        }
+        if(cancelRef.current) throw new Error("توقف التصدير بطلبك.");
+        await new Promise<void>(resolve=>window.setTimeout(resolve,250));
+        recorder.stop();
+        const blob=await stopped;
+        const url=URL.createObjectURL(blob);
+        const anchor=document.createElement("a");
+        anchor.href=url;
+        anchor.download=safeName(project.title)+".webm";
+        anchor.click();
+        window.setTimeout(()=>URL.revokeObjectURL(url),60000);
+        setStatus("اكتمل المونتاج التلقائي: "+clips.length+" مشهد، "+Math.ceil(totalSeconds)+" ثانية، "+quality+"p، WebM مع الصوت. صيغة MP4 ما زالت مرحلة التحويل التالية.");
+      } else {
+        const mimeTypes=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"];
+        const mimeType=mimeTypes.find(type=>MediaRecorder.isTypeSupported(type));
+        const chunks:BlobPart[]=[];
+        recorder=new MediaRecorder(canvasStream,mimeType?{mimeType,videoBitsPerSecond:quality==="1080"?8000000:5000000}:undefined);
+        recorder.ondataavailable=event=>{if(event.data.size)chunks.push(event.data);};
+        const stopped=new Promise<Blob>((resolve,reject)=>{
+          recorder!.onstop=()=>resolve(new Blob(chunks,{type:recorder!.mimeType||"video/webm"}));
+          recorder!.onerror=()=>reject(new Error("وقع خطأ أثناء تسجيل الفيديو."));
+        });
+        recorder.start(1000);
+        for(let i=0;i<clips.length;i++) {
+          if(cancelRef.current) throw new Error("توقف التصدير بطلبك.");
+          const clip=clips[i];
+          const scene=project.scenes.find(item=>item.id===clip.sceneId);
+          const image=imageCache.get(clip.sceneId)||null;
+          const duration=clip.duration;
+          setStatus("كنركبو المشهد "+(i+1)+" من "+clips.length+"…");
+          const start=performance.now();
+          await new Promise<void>(resolve=>{
+            const frame=()=>{
+              if(cancelRef.current){resolve();return;}
+              const elapsed=(performance.now()-start)/1000;
+              drawFrame(ctx,image,width,height,scene?.title||"مشهد",clip.showCaption?paragraphs.filter(p=>clip.paragraphIds.includes(p.id)).map(p=>p.text).join(" ")||scene?.narration||"":"",Math.min(1,elapsed/duration),Math.min(1,elapsed/0.55,(duration-elapsed)/0.45));
+              if(elapsed<duration)requestAnimationFrame(frame);else resolve();
+            };
+            requestAnimationFrame(frame);
+          });
+        }
+        if(cancelRef.current)throw new Error("توقف التصدير بطلبك.");
+        recorder.stop();
+        const blob=await stopped;
+        const url=URL.createObjectURL(blob);
+        const anchor=document.createElement("a");
+        anchor.href=url;
+        anchor.download=safeName(project.title)+".webm";
+        anchor.click();
+        window.setTimeout(()=>URL.revokeObjectURL(url),60000);
+        setStatus("اكتمل تصدير الفيديو، لكن ما كاين حتى تسجيل صوتي مربوط بالمشاهد. الصيغة WebM.");
+      }
+    } catch(e) {
+      setError(e instanceof Error?e.message:"تعذر تصدير الفيديو");
       setStatus("");
     } finally {
-      if (recorder && recorder.state !== "inactive") recorder.stop();
-      recorderRef.current = null;
-      canvasStream?.getTracks().forEach(track => track.stop());
-      if (audioContext && audioContext.state !== "closed") await audioContext.close();
+      if(recorder&&recorder.state!=="inactive")recorder.stop();
+      canvasStream?.getTracks().forEach(track=>track.stop());
+      if(audioContext&&audioContext.state!=="closed")await audioContext.close();
       setRendering(false);
     }
   }
 
-  return <main className="main" style={{ maxWidth: 1500, margin: "0 auto", minHeight: "100vh" }}>
+  return <main className="main" style={{maxWidth:1500,margin:"0 auto",minHeight:"100vh"}}>
     <div className="mobile-head"><div className="brand">Frame<span>Pilot</span></div><span className="pill">Video Studio</span></div>
     <header className="top">
-      <div><div className="eyebrow">FRAMEPILOT / VIDEO STUDIO</div><h1 className="h1">محرر الفيديو</h1><p className="muted">{project?.title || "ترتيب المشاهد والصوت والصور"}</p></div>
-      <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><Link className="btn secondary" href={"/projects/"+projectId}>رجوع للمشروع</Link><button className="btn" disabled={rendering || loading || !clips.length} onClick={() => void exportVideo()}>{rendering ? "جاري التصدير…" : "تصدير فيديو مجاني"}</button></div>
+      <div><div className="eyebrow">FRAMEPILOT / AUTOMATIC VIDEO STUDIO</div><h1 className="h1">استوديو المونتاج التلقائي</h1><p className="muted">{project?.title||"من السكريبت إلى فيديو جاهز"}</p></div>
+      <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><Link className="btn secondary" href={"/projects/"+projectId}>رجوع للمشروع</Link><button className="btn" disabled={rendering||loading||!clips.length} onClick={()=>void exportVideo()}>{rendering?"جاري التصدير…":"إنتاج الفيديو"}</button></div>
     </header>
-    {loading ? <section className="card">كنحمّلو المشروع والوسائط…</section> : error && !project ? <section className="card" role="alert" style={{color:"#ffaaaa"}}>{error}</section> : <>
+    {loading?<section className="card">كنحمّلو المشروع والوسائط…</section>:error&&!project?<section className="card" role="alert" style={{color:"#ffaaaa"}}>{error}</section>:<>
       <section className="card" style={{marginBottom:16}}>
-        <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}><div><h2 className="section-title" style={{marginBottom:5}}>معاينة الفيديو</h2><p className="muted" style={{margin:0,fontSize:13}}>اختار المشهد، الصورة، التسجيل الصوتي والمدة.</p></div><select className="field" style={{width:"auto",margin:0}} value={format} onChange={e=>setFormat(e.target.value as "landscape"|"portrait")}><option value="landscape">أفقي 16:9 – YouTube</option><option value="portrait">عمودي 9:16 – Shorts</option></select></div>
-        <div style={{marginTop:16,background:"#05070c",border:"1px solid #29364b",borderRadius:16,overflow:"hidden",aspectRatio:format==="landscape"?"16/9":"9/16",maxHeight:format==="landscape"?520:650,display:"grid",placeItems:"center"}}>
-          {currentImage ? <img src={currentImage.dataUrl} alt={currentScene?.title || "مشهد"} style={{width:"100%",height:"100%",objectFit:"contain"}}/> : <div className="muted">اختار صورة للمشهد باش تبان المعاينة.</div>}
+        <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}>
+          <div><h2 className="section-title" style={{marginBottom:5}}>الإنتاج الأوتوماتيكي</h2><p className="muted" style={{margin:0,fontSize:13}}>FramePilot كيربط المشاهد بالصور والتسجيلات، كيحسب المدة، وكيبني الفيديو بوحدو.</p></div>
+          <button className="btn" disabled={autoBuilding||rendering||!project?.scenes.length} onClick={()=>void autoAssemble()}>{autoBuilding?"كنرتبو المشروع…":"تركيب تلقائي للمشاهد"}</button>
         </div>
-        {currentScene && <div style={{marginTop:12}}><b>{currentScene.title}</b><p className="muted" style={{fontSize:13,lineHeight:1.7}}>{currentClip?.showCaption ? currentParagraph?.text || currentScene.narration : "الترجمة مخفية فهاد المشهد."}</p>{currentParagraph?.audioUrl && <audio controls src={currentParagraph.audioUrl} style={{width:"100%"}}/>}</div>}
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:10,marginTop:16}}>
+          <div className="card"><div className="muted" style={{fontSize:12}}>المشاهد</div><b style={{fontSize:22}}>{clips.length}</b></div>
+          <div className="card"><div className="muted" style={{fontSize:12}}>المدة التقديرية</div><b style={{fontSize:22}}>{Math.floor(totalDuration/60)}:{String(totalDuration%60).padStart(2,"0")}</b></div>
+          <div className="card"><div className="muted" style={{fontSize:12}}>الصور المتوفرة</div><b style={{fontSize:22}}>{clips.filter(c=>!!c.imageId).length}/{clips.length}</b></div>
+          <div className="card"><div className="muted" style={{fontSize:12}}>الفقرات المسندة</div><b style={{fontSize:22}}>{clips.reduce((n,c)=>n+c.paragraphIds.length,0)}</b></div>
+        </div>
+        <div style={{display:"flex",gap:10,flexWrap:"wrap",marginTop:14}}>
+          <label className="muted" style={{fontSize:12}}>اتجاه الفيديو<select className="field" style={{marginTop:5}} value={format} onChange={e=>setFormat(e.target.value as "landscape"|"portrait")}><option value="landscape">أفقي 16:9 – YouTube</option><option value="portrait">عمودي 9:16 – Shorts</option></select></label>
+          <label className="muted" style={{fontSize:12}}>الجودة<select className="field" style={{marginTop:5}} value={quality} onChange={e=>setQuality(e.target.value as "720"|"1080")}><option value="720">720p – أسرع</option><option value="1080">1080p – جودة عالية</option></select></label>
+          <label className="muted" style={{fontSize:12}}>معدل الإطارات<select className="field" style={{marginTop:5}} value={fps} onChange={e=>setFps(Number(e.target.value) as 24|30)}><option value={24}>24 FPS – سينمائي</option><option value={30}>30 FPS – قياسي</option></select></label>
+        </div>
+      </section>
+      <section className="card" style={{marginBottom:16}}>
+        <h2 className="section-title">المعاينة</h2>
+        <div style={{background:"#05070c",border:"1px solid #29364b",borderRadius:16,overflow:"hidden",aspectRatio:format==="landscape"?"16/9":"9/16",maxHeight:format==="landscape"?520:650,display:"grid",placeItems:"center"}}>
+          {currentImage?<img src={currentImage.dataUrl} alt={currentScene?.title||"مشهد"} style={{width:"100%",height:"100%",objectFit:"contain"}}/>:<div className="muted">دير التركيب التلقائي باش تربط الصور.</div>}
+        </div>
+        {currentScene&&<div style={{marginTop:12}}><b>{currentScene.title}</b><p className="muted" style={{fontSize:13,lineHeight:1.7}}>{currentParagraphs.map(p=>p.text).join(" ")||currentScene.narration}</p>{currentParagraphs.filter(p=>p.audioUrl).map(p=><audio key={p.id} controls src={p.audioUrl!} style={{width:"100%"}}/>)}</div>}
       </section>
       <section className="card">
-        <div style={{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap",alignItems:"center"}}><h2 className="section-title" style={{margin:0}}>Timeline – ترتيب المشاهد</h2><span className="pill">{clips.length} مشهد · {Math.floor(totalDuration/60)}:{String(totalDuration%60).padStart(2,"0")} دقيقة</span></div>
-        {!clips.length ? <p className="muted" style={{marginTop:18}}>ما كايناش مشاهد فهاد المشروع. زيد المشاهد من مساحة المشروع أولاً.</p> : <div style={{display:"grid",gap:12,marginTop:16}}>
-          {clips.map((clip,index) => {
+        <div style={{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap",alignItems:"center"}}><h2 className="section-title" style={{margin:0}}>Timeline – المشاهد</h2><span className="pill">{clips.length} مشهد</span></div>
+        {!clips.length?<p className="muted" style={{marginTop:18}}>اضغط على «تركيب تلقائي للمشاهد» للبدء.</p>:<div style={{display:"grid",gap:12,marginTop:16}}>
+          {clips.map((clip,index)=>{
             const scene=project?.scenes.find(item=>item.id===clip.sceneId);
             const image=images.find(item=>item.id===clip.imageId);
-            const selectedParagraph=paragraphs.find(item=>item.id===clip.paragraphId);
+            const selected=paragraphs.filter(p=>clip.paragraphIds.includes(p.id));
             return <article key={clip.sceneId} className="card" style={{padding:14,borderColor:previewClip===index?"#8274ed":"#253248"}}>
               <div style={{display:"flex",gap:12,alignItems:"center",flexWrap:"wrap"}}>
-                <button className="btn secondary" onClick={()=>setPreviewClip(index)}>مشاهدة</button>
-                <b style={{flex:1,minWidth:130}}>{String(index+1).padStart(2,"0")} · {scene?.title || "مشهد"}</b>
+                <button className="btn secondary" onClick={()=>setPreviewClip(index)}>معاينة</button><b style={{flex:1,minWidth:130}}>{String(index+1).padStart(2,"0")} · {scene?.title||"مشهد"}</b>
                 <button className="btn secondary" disabled={index===0} onClick={()=>moveClip(index,-1)}>↑</button><button className="btn secondary" disabled={index===clips.length-1} onClick={()=>moveClip(index,1)}>↓</button>
               </div>
               <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(210px,1fr))",gap:12,marginTop:12}}>
-                <label className="muted" style={{fontSize:12}}>صورة المشهد<select className="field" value={clip.imageId} onChange={e=>updateClip(index,{imageId:e.target.value})}><option value="">اختار صورة…</option>{images.map(asset=><option key={asset.id} value={asset.id}>{asset.scene?.title || asset.character?.name || "صورة محفوظة"} · {asset.model}</option>)}</select></label>
-                <label className="muted" style={{fontSize:12}}>التسجيل الصوتي<select className="field" value={clip.paragraphId} onChange={e=>updateClip(index,{paragraphId:e.target.value})}><option value="">بلا صوت / نص المشهد</option>{paragraphs.map(item=><option key={item.id} value={item.id}>{item.text.slice(0,75)}{item.audioUrl?" ✓ صوت محفوظ":" · بلا صوت"}</option>)}</select></label>
-                <label className="muted" style={{fontSize:12}}>مدة المشهد بالثواني<input className="field" type="number" min="2" max="120" value={clip.duration} onChange={e=>updateClip(index,{duration:Math.min(120,Math.max(2,Number(e.target.value)||2))})}/></label>
+                <label className="muted" style={{fontSize:12}}>صورة المشهد<select className="field" value={clip.imageId} onChange={e=>updateClip(index,{imageId:e.target.value})}><option value="">اختار صورة…</option>{images.map(asset=><option key={asset.id} value={asset.id}>{asset.scene?.title||asset.character?.name||"صورة محفوظة"} · {asset.model}</option>)}</select></label>
+                <label className="muted" style={{fontSize:12}}>مدة إضافية / دنيا (ثانية)<input className="field" type="number" min="2" max="180" value={clip.duration} onChange={e=>updateClip(index,{duration:Math.min(180,Math.max(2,Number(e.target.value)||2))})}/></label>
               </div>
-              <label style={{display:"flex",alignItems:"center",gap:8,fontSize:13}}><input type="checkbox" checked={clip.showCaption} onChange={e=>updateClip(index,{showCaption:e.target.checked})}/> عرض النص فوق الفيديو</label>
-              <div className="muted" style={{fontSize:11,marginTop:8}}>{image?"الصورة مربوطة":"خاصك تختار صورة"} · {selectedParagraph?.audioUrl?"الصوت محفوظ":"ما مربوطش تسجيل صوتي"}</div>
+              <details style={{marginTop:10}}><summary style={{cursor:"pointer",fontSize:13}}>الفقرات الصوتية المرتبطة ({selected.length})</summary><div style={{display:"grid",gap:6,marginTop:8}}>
+                {paragraphs.map(p=><label key={p.id} style={{display:"flex",gap:8,alignItems:"flex-start",fontSize:12}}><input type="checkbox" checked={clip.paragraphIds.includes(p.id)} onChange={e=>updateClip(index,{paragraphIds:e.target.checked?[...clip.paragraphIds,p.id]:clip.paragraphIds.filter(id=>id!==p.id)})}/><span>{p.text.slice(0,130)} {p.audioUrl?"🔊":"(بلا صوت)"}</span></label>)}
+              </div></details>
+              <label style={{display:"flex",alignItems:"center",gap:8,fontSize:13,marginTop:10}}><input type="checkbox" checked={clip.showCaption} onChange={e=>updateClip(index,{showCaption:e.target.checked})}/> عرض النص فوق الفيديو</label>
+              <div className="muted" style={{fontSize:11,marginTop:8}}>{image?"الصورة مربوطة":"خاصك تختار صورة"} · {selected.filter(p=>p.audioUrl).length} تسجيلات صوتية محفوظة</div>
             </article>;
           })}
         </div>}
       </section>
-      <div className="card" style={{marginTop:16}}>
-        <b>التصدير المجاني</b><p className="muted" style={{fontSize:13,lineHeight:1.8}}>التصدير كيتم داخل المتصفح باستعمال Canvas وMediaRecorder، بلا API وبلا رصيد. الصيغة الحالية WebM، والصوت كيدخل إلا كان التسجيل الصوتي مربوط بالمشهد؛ MP4 مازال ما مدمجش فهاد النسخة.</p>
-        {status&&<p role="status" style={{color:"#b8f4df"}}>{status}</p>}{error&&<p role="alert" style={{color:"#ffaaaa"}}>{error}</p>}
-      </div>
+      <section className="card" style={{marginTop:16}}>
+        <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",justifyContent:"space-between"}}><div><b>إنتاج الفيديو</b><p className="muted" style={{fontSize:13,margin:"5px 0"}}>تصدير محلي مجاني بلا API. كيستعمل الصوت المسجل لكل فقرة، مع حركة سينمائية خفيفة وانتقالات Fade.</p></div><div style={{display:"flex",gap:8}}><button className="btn secondary" disabled={!rendering} onClick={()=>{cancelRef.current=true;setStatus("كنوقفو التصدير…");}}>إيقاف</button><button className="btn" disabled={rendering||!clips.length} onClick={()=>void exportVideo()}>{rendering?"جاري الإنتاج…":"إنتاج الفيديو"}</button></div></div>
+        {status&&<p role="status" style={{color:"#b8f4df",lineHeight:1.7}}>{status}</p>}{error&&<p role="alert" style={{color:"#ffaaaa",lineHeight:1.7}}>{error}</p>}
+        <p className="muted" style={{fontSize:11,lineHeight:1.7}}>ملاحظة تقنية: هاد النسخة كتخرج WebM من المتصفح. تصدير MP4 المباشر ومحرك FFmpeg مع Queue دائمة فالسيرفر باقي مرحلة مستقلة، وما كنعتابروش MP4 متوفر حتى نركبوه ونختبروه.</p>
+      </section>
     </>}
     <canvas ref={canvasRef} style={{display:"none"}}/>
   </main>;
