@@ -40,6 +40,7 @@ export default function VideoEditorPage() {
   const [autoBuilding, setAutoBuilding] = useState(false);
   const [status, setStatus] = useState("");
   const [conversionProgress, setConversionProgress] = useState(0);
+  const [renderProgress, setRenderProgress] = useState(0);
   const [converting, setConverting] = useState(false);
   const [error, setError] = useState("");
   const [previewClip, setPreviewClip] = useState(0);
@@ -267,6 +268,8 @@ export default function VideoEditorPage() {
     setRendering(true);
     cancelRef.current = false;
     setError("");
+    setRenderProgress(0);
+    setConversionProgress(0);
     setStatus("كنحضرو ملفات الفيديو والصوت…");
     let audioContext: AudioContext | null = null;
     let recorder: MediaRecorder | null = null;
@@ -280,7 +283,11 @@ export default function VideoEditorPage() {
       canvas.height = height;
       const ctx = canvas.getContext("2d", { alpha: false });
       if (!ctx) throw new Error("تعذر تجهيز مساحة الفيديو.");
-      for (const clip of renderClips) {
+      setStatus("كنحمّلو صور المشاهد…");
+      for (let imageIndex = 0; imageIndex < renderClips.length; imageIndex++) {
+        if (cancelRef.current) throw new Error("توقف التصدير بطلبك.");
+        const clip = renderClips[imageIndex];
+        setRenderProgress(Math.round((imageIndex / Math.max(renderClips.length, 1)) * 8));
         const asset = images.find(image=>image.id===clip.imageId)!;
         const image = new Image();
         image.src = asset.dataUrl;
@@ -299,6 +306,7 @@ export default function VideoEditorPage() {
           const response=await fetch(paragraph.audioUrl!);
           if(!response.ok) throw new Error("تعذر تحميل تسجيل صوتي. تأكد أن رابط الصوت مازال صالحاً.");
           audioBuffers.set(paragraph.id,await audioContext.decodeAudioData(await response.arrayBuffer()));
+          setRenderProgress(8 + Math.round(((i + 1) / audioParagraphs.length) * 12));
         }
       }
       const durationByScene = new Map<string,number>();
@@ -321,6 +329,7 @@ export default function VideoEditorPage() {
           recorder!.onstop=()=>resolve(new Blob(chunks,{type:recorder!.mimeType||"video/webm"}));
           recorder!.onerror=()=>reject(new Error("وقع خطأ أثناء تسجيل الفيديو."));
         });
+        await audioContext.resume();
         recorder.start(1000);
         let globalOffset=0;
         for(let i=0;i<renderClips.length;i++) {
@@ -329,7 +338,7 @@ export default function VideoEditorPage() {
           const scene=project.scenes.find(item=>item.id===clip.sceneId);
           const image=imageCache.get(clip.sceneId)||null;
           const duration=durationByScene.get(clip.sceneId)||clip.duration;
-          let audioOffset=audioContext.currentTime;
+          let audioOffset=audioContext.currentTime + 0.08;
           for(const id of clip.paragraphIds) {
             const buffer=audioBuffers.get(id);
             if(!buffer) continue;
@@ -341,10 +350,13 @@ export default function VideoEditorPage() {
           }
           setStatus("كنركبو المشهد "+(i+1)+" من "+renderClips.length+" · "+Math.round((globalOffset/Math.max(totalSeconds,1))*100)+"%");
           const start=performance.now();
+          let lastProgress = -1;
           await new Promise<void>(resolve=>{
             const frame=()=>{
               if(cancelRef.current){resolve();return;}
               const elapsed=(performance.now()-start)/1000;
+              const overallProgress = Math.min(99, 20 + Math.round(((globalOffset + elapsed) / Math.max(totalSeconds, 1)) * 78));
+              if (overallProgress !== lastProgress) { lastProgress = overallProgress; setRenderProgress(overallProgress); }
               const progress=Math.min(1,elapsed/duration);
               const fade=Math.min(1,elapsed/0.55,(duration-elapsed)/0.45);
               const selected=paragraphs.filter(p=>clip.paragraphIds.includes(p.id));
@@ -355,11 +367,13 @@ export default function VideoEditorPage() {
             requestAnimationFrame(frame);
           });
           globalOffset+=duration;
+          setRenderProgress(Math.min(99, 20 + Math.round((globalOffset / Math.max(totalSeconds, 1)) * 78)));
         }
         if(cancelRef.current) throw new Error("توقف التصدير بطلبك.");
         await new Promise<void>(resolve=>window.setTimeout(resolve,250));
         recorder.stop();
         const blob=await stopped;
+        setRenderProgress(100);
         await convertAndDownloadMp4(blob, safeName(project.title)+".mp4");
         setStatus("اكتمل المونتاج التلقائي: "+renderClips.length+" مشهد، "+Math.ceil(totalSeconds)+" ثانية، "+quality+"p، MP4 مع الصوت.");
       } else {
@@ -373,6 +387,7 @@ export default function VideoEditorPage() {
           recorder!.onerror=()=>reject(new Error("وقع خطأ أثناء تسجيل الفيديو."));
         });
         recorder.start(1000);
+        let globalOffset = 0;
         for(let i=0;i<renderClips.length;i++) {
           if(cancelRef.current) throw new Error("توقف التصدير بطلبك.");
           const clip=renderClips[i];
@@ -381,15 +396,20 @@ export default function VideoEditorPage() {
           const duration=clip.duration;
           setStatus("كنركبو المشهد "+(i+1)+" من "+renderClips.length+"…");
           const start=performance.now();
+          let lastProgress = -1;
           await new Promise<void>(resolve=>{
             const frame=()=>{
               if(cancelRef.current){resolve();return;}
               const elapsed=(performance.now()-start)/1000;
+              const overallProgress = Math.min(99, 20 + Math.round(((globalOffset + elapsed) / Math.max(totalSeconds, 1)) * 78));
+              if (overallProgress !== lastProgress) { lastProgress = overallProgress; setRenderProgress(overallProgress); }
               drawFrame(ctx,image,width,height,scene?.title||"مشهد",clip.showCaption?paragraphs.filter(p=>clip.paragraphIds.includes(p.id)).map(p=>p.text).join(" ")||scene?.narration||"":"",Math.min(1,elapsed/duration),Math.min(1,elapsed/0.55,(duration-elapsed)/0.45));
               if(elapsed<duration)requestAnimationFrame(frame);else resolve();
             };
             requestAnimationFrame(frame);
           });
+          globalOffset += duration;
+          setRenderProgress(Math.min(99, 20 + Math.round((globalOffset / Math.max(totalSeconds, 1)) * 78)));
         }
         if(cancelRef.current)throw new Error("توقف التصدير بطلبك.");
         recorder.stop();
@@ -474,6 +494,7 @@ export default function VideoEditorPage() {
       </section>
       <section className="card" style={{marginTop:16}}>
         <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",justifyContent:"space-between"}}><div><b>إنتاج MP4</b><p className="muted" style={{fontSize:13,margin:"5px 0"}}>تركيب المشاهد والصور والتسجيلات ثم تحويل الناتج تلقائياً إلى MP4 بواسطة FFmpeg داخل المتصفح، بلا API.</p></div><div style={{display:"flex",gap:8}}><button className="btn secondary" disabled={!rendering} onClick={()=>{cancelRef.current=true;setStatus("كنوقفو التصدير…");}}>إيقاف</button><button className="btn" disabled={rendering||!clips.length} onClick={()=>void exportVideo()}>{rendering?"جاري الإنتاج…" :"إنتاج MP4 تلقائياً"}</button></div></div>
+        {rendering && !converting && <div role="status" aria-live="polite" style={{marginTop:16,padding:14,borderRadius:14,background:"#0d121a",border:"1px solid #343d4c"}}><div style={{display:"flex",justifyContent:"space-between",gap:10,marginBottom:8}}><b>تركيب المشاهد والصوت</b><b>{renderProgress}%</b></div><div style={{height:9,borderRadius:99,background:"#303948",overflow:"hidden"}}><div style={{height:"100%",width:renderProgress+"%",background:"#b65a75",transition:"width .2s ease"}}/></div><p className="muted" style={{margin:"8px 0 0",fontSize:12}}>{status} · المتبقي: {100-renderProgress}%</p></div>}
         {converting && <div role="status" aria-live="polite" style={{ display: "flex", alignItems: "center", gap: 16, marginTop: 16, padding: 14, borderRadius: 14, background: "#0d121a", border: "1px solid #343d4c" }}>
           <div style={{ width: 92, height: 92, flex: "0 0 92px", position: "relative" }}>
             <svg viewBox="0 0 100 100" width="92" height="92" style={{ transform: "rotate(-90deg)" }} aria-hidden="true">
