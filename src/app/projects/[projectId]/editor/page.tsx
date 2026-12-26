@@ -44,6 +44,9 @@ export default function VideoEditorPage() {
   const [converting, setConverting] = useState(false);
   const [error, setError] = useState("");
   const [previewClip, setPreviewClip] = useState(0);
+  const [previewPlaying, setPreviewPlaying] = useState(false);
+  const previewCancelRef = useRef(false);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const [format, setFormat] = useState<"landscape" | "portrait">("landscape");
   const [quality, setQuality] = useState<"720" | "1080">("1080");
   const [fps, setFps] = useState<24 | 30>(30);
@@ -139,6 +142,62 @@ export default function VideoEditorPage() {
       setAutoBuilding(false);
     }
   }, [project, images, paragraphs]);
+
+  async function playFullPreview() {
+    if (previewPlaying) {
+      previewCancelRef.current = true;
+      previewAudioRef.current?.pause();
+      setPreviewPlaying(false);
+      return;
+    }
+    if (!clips.length) return;
+    previewCancelRef.current = false;
+    setPreviewPlaying(true);
+    setError("");
+    try {
+      for (let index = 0; index < clips.length; index++) {
+        if (previewCancelRef.current) break;
+        const clip = clips[index];
+        setPreviewClip(index);
+        const sceneParagraphs = clip.paragraphIds
+          .map(id => paragraphs.find(paragraph => paragraph.id === id))
+          .filter((paragraph): paragraph is Paragraph => !!paragraph);
+        const audioParagraphs = sceneParagraphs.filter(paragraph => !!paragraph.audioUrl);
+        if (audioParagraphs.length) {
+          for (const paragraph of audioParagraphs) {
+            if (previewCancelRef.current) break;
+            const audio = new Audio(paragraph.audioUrl!);
+            previewAudioRef.current = audio;
+            await new Promise<void>(resolve => {
+              let settled = false;
+              const finish = () => { if (settled) return; settled = true; audio.onended = null; audio.onerror = null; audio.onpause = null; resolve(); };
+              audio.onended = finish;
+              audio.onerror = finish;
+              audio.onpause = finish;
+              void audio.play().catch(finish);
+            });
+          }
+        } else {
+          const waitMs = Math.max(2, clip.duration) * 1000;
+          await new Promise<void>(resolve => {
+            const started = Date.now();
+            const timer = window.setInterval(() => {
+              if (previewCancelRef.current || Date.now() - started >= waitMs) {
+                window.clearInterval(timer);
+                resolve();
+              }
+            }, 100);
+          });
+        }
+      }
+      if (!previewCancelRef.current) setStatus("سالات معاينة القصة كاملة: " + clips.length + " مشهد.");
+    } finally {
+      previewAudioRef.current?.pause();
+      previewAudioRef.current = null;
+      previewCancelRef.current = false;
+      setPreviewPlaying(false);
+    }
+  }
 
   function updateClip(index: number, patch: Partial<Clip>) {
     setClips(current => current.map((clip, i) => i === index ? { ...clip, ...patch } : clip));
@@ -461,7 +520,8 @@ export default function VideoEditorPage() {
         </div>
       </section>
       <section className="card" style={{marginBottom:16}}>
-        <h2 className="section-title">المعاينة</h2>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}><h2 className="section-title" style={{margin:0}}>المعاينة</h2><button className="btn" disabled={!clips.length || rendering || autoBuilding} onClick={()=>void playFullPreview()}>{previewPlaying?"إيقاف المعاينة":"▶ تشغيل القصة كاملة"}</button></div>
+        <p className="muted" style={{fontSize:12,marginTop:8}}>المعاينة كتدوز من مشهد لمشهد وكتشغّل التسجيلات المرتبطة بكل مشهد بالتتابع. لإنتاج ملف فيديو MP4 استعمل زر «إنتاج تلقائي كامل» أو «إنتاج MP4 تلقائياً».</p>
         <div style={{background:"#05070c",border:"1px solid #29364b",borderRadius:16,overflow:"hidden",aspectRatio:format==="landscape"?"16/9":"9/16",maxHeight:format==="landscape"?520:650,display:"grid",placeItems:"center"}}>
           {currentImage?<img src={currentImage.dataUrl} alt={currentScene?.title||"مشهد"} style={{width:"100%",height:"100%",objectFit:"contain"}}/>:<div className="muted">دير التركيب التلقائي باش تربط الصور.</div>}
         </div>
