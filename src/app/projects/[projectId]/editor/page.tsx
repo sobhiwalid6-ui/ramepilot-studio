@@ -45,6 +45,9 @@ export default function VideoEditorPage() {
   const [error, setError] = useState("");
   const [previewClip, setPreviewClip] = useState(0);
   const [previewPlaying, setPreviewPlaying] = useState(false);
+  const [previewVideoUrl, setPreviewVideoUrl] = useState("");
+  const [previewVideoReady, setPreviewVideoReady] = useState(false);
+  const previewVideoBlobRef = useRef<Blob | null>(null);
   const previewCancelRef = useRef(false);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const [format, setFormat] = useState<"landscape" | "portrait">("landscape");
@@ -312,7 +315,7 @@ export default function VideoEditorPage() {
     }
   }
 
-  async function exportVideo(clipsToExport: Clip[] = clips) {
+  async function renderFullPreview(clipsToExport: Clip[] = clips) {
     const renderClips = clipsToExport;
     if (rendering || !renderClips.length || !project) return;
     if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) {
@@ -433,8 +436,11 @@ export default function VideoEditorPage() {
         recorder.stop();
         const blob=await stopped;
         setRenderProgress(100);
-        await convertAndDownloadMp4(blob, safeName(project.title)+".mp4");
-        setStatus("اكتمل المونتاج التلقائي: "+renderClips.length+" مشهد، "+Math.ceil(totalSeconds)+" ثانية، "+quality+"p، MP4 مع الصوت.");
+        if (previewVideoUrl) URL.revokeObjectURL(previewVideoUrl);
+        previewVideoBlobRef.current = blob;
+        setPreviewVideoUrl(URL.createObjectURL(blob));
+        setPreviewVideoReady(true);
+        setStatus("وجد الفيديو الكامل للمعاينة: "+renderClips.length+" مشهد، "+Math.ceil(totalSeconds)+" ثانية. تفرج فيه، ومن بعد حوّلو إلى MP4.");
       } else {
         const mimeTypes=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"];
         const mimeType=mimeTypes.find(type=>MediaRecorder.isTypeSupported(type));
@@ -473,11 +479,14 @@ export default function VideoEditorPage() {
         if(cancelRef.current)throw new Error("توقف التصدير بطلبك.");
         recorder.stop();
         const blob=await stopped;
-        await convertAndDownloadMp4(blob, safeName(project.title)+".mp4");
-        setStatus("اكتمل تصدير الفيديو بصيغة MP4. ملاحظة: ما كاين حتى تسجيل صوتي مربوط بالمشاهد.");
+        if (previewVideoUrl) URL.revokeObjectURL(previewVideoUrl);
+        previewVideoBlobRef.current = blob;
+        setPreviewVideoUrl(URL.createObjectURL(blob));
+        setPreviewVideoReady(true);
+        setStatus("وجد الفيديو الكامل للمعاينة. ملاحظة: ما كاين حتى تسجيل صوتي مربوط بالمشاهد.");
       }
     } catch(e) {
-      setError(e instanceof Error?e.message:"تعذر تصدير الفيديو");
+      setError(e instanceof Error?e.message:"تعذر تركيب فيديو المعاينة");
       setStatus("");
     } finally {
       if(recorder&&recorder.state!=="inactive")recorder.stop();
@@ -490,22 +499,38 @@ export default function VideoEditorPage() {
   async function runAutomaticProduction() {
     if (rendering || autoBuilding) return;
     setError("");
-    setStatus("كنجهزو المشروع تلقائياً قبل إنتاج MP4...");
+    setStatus("كنرتبو القصة ونركبو فيديو كامل للمعاينة...");
     const assembled = await autoAssemble();
-    if (assembled?.length) await exportVideo(assembled);
+    if (assembled?.length) await renderFullPreview(assembled);
   }
+
+  async function convertPreviewToMp4() {
+    const blob = previewVideoBlobRef.current;
+    if (!blob || converting || rendering) return;
+    setError("");
+    try {
+      await convertAndDownloadMp4(blob, safeName(project?.title || "framepilot-story") + ".mp4");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "تعذر تحويل فيديو المعاينة إلى MP4");
+      setStatus("");
+    }
+  }
+
+  useEffect(() => () => {
+    if (previewVideoUrl) URL.revokeObjectURL(previewVideoUrl);
+  }, [previewVideoUrl]);
 
   return <main className="main" style={{maxWidth:1500,margin:"0 auto",minHeight:"100vh"}}>
     <div className="mobile-head"><div className="brand">Frame<span>Pilot</span></div><span className="pill">Video Studio</span></div>
     <header className="top">
       <div><div className="eyebrow">FRAMEPILOT / AUTOMATIC VIDEO STUDIO</div><h1 className="h1">استوديو المونتاج التلقائي</h1><p className="muted">{project?.title||"من السكريبت إلى فيديو جاهز"}</p></div>
-      <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><Link className="btn secondary" href={"/projects/"+projectId}>رجوع للمشروع</Link><Link className="btn secondary" href={"/projects/"+projectId+"/media"}>استيراد الصور والصوت والموسيقى</Link><Link className="btn secondary" href={"/projects/"+projectId+"/merge"}>FFmpeg Mini · دمج المقاطع</Link><button className="btn" disabled={rendering||autoBuilding||loading||!project?.scenes.length} onClick={()=>void runAutomaticProduction()}>{autoBuilding?"كنجهزو المشاهد…":rendering?"كننتجو MP4…":"إنتاج تلقائي كامل"}</button></div>
+      <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><Link className="btn secondary" href={"/projects/"+projectId}>رجوع للمشروع</Link><Link className="btn secondary" href={"/projects/"+projectId+"/media"}>استيراد الصور والصوت والموسيقى</Link><Link className="btn secondary" href={"/projects/"+projectId+"/merge"}>FFmpeg Mini · دمج المقاطع</Link><button className="btn" disabled={rendering||autoBuilding||loading||!project?.scenes.length} onClick={()=>void runAutomaticProduction()}>{autoBuilding?"كنرتبو المشاهد…":rendering?"كنركبو الفيديو…":"تركيب القصة للمعاينة"}</button></div>
     </header>
     {loading?<section className="card">كنحمّلو المشروع والوسائط…</section>:error&&!project?<section className="card" role="alert" style={{color:"#ffaaaa"}}>{error}</section>:<>
       <section className="card" style={{marginBottom:16}}>
         <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}>
           <div><h2 className="section-title" style={{marginBottom:5}}>الإنتاج الأوتوماتيكي</h2><p className="muted" style={{margin:0,fontSize:13}}>FramePilot كيربط المشاهد بالصور والتسجيلات، كيحسب المدة، وكيبني الفيديو بوحدو.</p></div>
-          <button className="btn" disabled={autoBuilding||rendering||!project?.scenes.length} onClick={()=>void autoAssemble()}>{autoBuilding?"كنرتبو المشروع…":"تركيب تلقائي للمشاهد"}</button>
+          <button className="btn" disabled={autoBuilding||rendering||!project?.scenes.length} onClick={()=>void runAutomaticProduction()}>{autoBuilding?"كنرتبو المشروع…":rendering?"كنركبو الفيديو…":"تركيب القصة كاملة للمعاينة"}</button>
         </div>
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:10,marginTop:16}}>
           <div className="card"><div className="muted" style={{fontSize:12}}>المشاهد</div><b style={{fontSize:22}}>{clips.length}</b></div>
@@ -520,12 +545,10 @@ export default function VideoEditorPage() {
         </div>
       </section>
       <section className="card" style={{marginBottom:16}}>
-        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}><h2 className="section-title" style={{margin:0}}>المعاينة</h2><button className="btn" disabled={!clips.length || rendering || autoBuilding} onClick={()=>void playFullPreview()}>{previewPlaying?"إيقاف المعاينة":"▶ تشغيل القصة كاملة"}</button></div>
-        <p className="muted" style={{fontSize:12,marginTop:8}}>المعاينة كتدوز من مشهد لمشهد وكتشغّل التسجيلات المرتبطة بكل مشهد بالتتابع. لإنتاج ملف فيديو MP4 استعمل زر «إنتاج تلقائي كامل» أو «إنتاج MP4 تلقائياً».</p>
-        <div style={{background:"#05070c",border:"1px solid #29364b",borderRadius:16,overflow:"hidden",aspectRatio:format==="landscape"?"16/9":"9/16",maxHeight:format==="landscape"?520:650,display:"grid",placeItems:"center"}}>
-          {currentImage?<img src={currentImage.dataUrl} alt={currentScene?.title||"مشهد"} style={{width:"100%",height:"100%",objectFit:"contain"}}/>:<div className="muted">دير التركيب التلقائي باش تربط الصور.</div>}
-        </div>
-        {currentScene&&<div style={{marginTop:12}}><b>{currentScene.title}</b><p className="muted" style={{fontSize:13,lineHeight:1.7}}>{currentParagraphs.map(p=>p.text).join(" ")||currentScene.narration}</p>{currentParagraphs.filter(p=>p.audioUrl).map(p=><audio key={p.id} controls src={p.audioUrl!} style={{width:"100%"}}/>)}</div>}
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}><h2 className="section-title" style={{margin:0}}>مشاهدة القصة كاملة</h2><button className="btn secondary" disabled={!clips.length || rendering || autoBuilding} onClick={()=>void renderFullPreview()}>{rendering?"كنركبو الفيديو…":"إعادة تركيب المعاينة"}</button></div>
+        <p className="muted" style={{fontSize:12,marginTop:8}}>هنا كتشوف القصة كاملة كفيديو واحد بالصورة والصوت. المعاينة ما كتحولش MP4 وما كتستهلكش رصيد توليد الذكاء الاصطناعي.</p>
+        {previewVideoUrl ? <video key={previewVideoUrl} controls playsInline preload="metadata" src={previewVideoUrl} style={{display:"block",width:"100%",maxHeight:650,aspectRatio:format==="landscape"?"16/9":"9/16",background:"#05070c",border:"1px solid #29364b",borderRadius:16}} /> : <div style={{background:"#05070c",border:"1px solid #29364b",borderRadius:16,aspectRatio:format==="landscape"?"16/9":"9/16",maxHeight:520,display:"grid",placeItems:"center",padding:20,textAlign:"center"}}><div className="muted">ضغط على «تركيب القصة كاملة للمعاينة» باش يتوجد الفيديو الكامل هنا.</div></div>}
+        {currentScene&&<p className="muted" style={{fontSize:12,marginTop:10}}>المشهد المحدد فـ Timeline: {currentScene.title}</p>}
       </section>
       <section className="card">
         <div style={{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap",alignItems:"center"}}><h2 className="section-title" style={{margin:0}}>Timeline – المشاهد</h2><span className="pill">{clips.length} مشهد</span></div>
@@ -553,7 +576,7 @@ export default function VideoEditorPage() {
         </div>}
       </section>
       <section className="card" style={{marginTop:16}}>
-        <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",justifyContent:"space-between"}}><div><b>إنتاج MP4</b><p className="muted" style={{fontSize:13,margin:"5px 0"}}>تركيب المشاهد والصور والتسجيلات ثم تحويل الناتج تلقائياً إلى MP4 بواسطة FFmpeg داخل المتصفح، بلا API.</p></div><div style={{display:"flex",gap:8}}><button className="btn secondary" disabled={!rendering} onClick={()=>{cancelRef.current=true;setStatus("كنوقفو التصدير…");}}>إيقاف</button><button className="btn" disabled={rendering||!clips.length} onClick={()=>void exportVideo()}>{rendering?"جاري الإنتاج…" :"إنتاج MP4 تلقائياً"}</button></div></div>
+        <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",justifyContent:"space-between"}}><div><b>تحويل الفيديو إلى MP4</b><p className="muted" style={{fontSize:13,margin:"5px 0"}}>هاد المرحلة كتجي من بعد ما تتفرج فالفيديو الكامل وتأكد أن الصورة والصوت والترتيب مزيانين.</p></div><div style={{display:"flex",gap:8}}><button className="btn secondary" disabled={!rendering} onClick={()=>{cancelRef.current=true;setStatus("كنوقفو التركيب…");}}>إيقاف التركيب</button><button className="btn" disabled={!previewVideoReady||rendering||converting} onClick={()=>void convertPreviewToMp4()}>{converting?"كنحوّلو MP4…":"تحويل المعاينة إلى MP4"}</button></div></div>
         {rendering && !converting && <div role="status" aria-live="polite" style={{marginTop:16,padding:14,borderRadius:14,background:"#0d121a",border:"1px solid #343d4c"}}><div style={{display:"flex",justifyContent:"space-between",gap:10,marginBottom:8}}><b>تركيب المشاهد والصوت</b><b>{renderProgress}%</b></div><div style={{height:9,borderRadius:99,background:"#303948",overflow:"hidden"}}><div style={{height:"100%",width:renderProgress+"%",background:"#b65a75",transition:"width .2s ease"}}/></div><p className="muted" style={{margin:"8px 0 0",fontSize:12}}>{status} · المتبقي: {100-renderProgress}%</p></div>}
         {converting && <div role="status" aria-live="polite" style={{ display: "flex", alignItems: "center", gap: 16, marginTop: 16, padding: 14, borderRadius: 14, background: "#0d121a", border: "1px solid #343d4c" }}>
           <div style={{ width: 92, height: 92, flex: "0 0 92px", position: "relative" }}>
