@@ -12,6 +12,7 @@ model Project {
   description String?
   narratorVoiceProfile String @default("صوت راوي رجولي بالغ، عميق ودافئ، بنبرة سينمائية غامضة ورصينة، مخارج عربية فصحى واضحة، سرعة متوسطة وثابتة، أداء طبيعي متزن مع تغيّر الإحساس دون تغيير هوية الصوت أو طبقته.")
   narratorVoiceId      String      @default("")
+  voiceMode            String      @default("single")
   productionMode       String      @default("manual")
   script      String      @default("")
   createdAt   DateTime    @default(now())
