@@ -56,8 +56,8 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
       const characters = projectData.project.characters || [];
       const scenes = projectData.project.scenes || [];
       const assets = imageData.images || [];
-      const hasCharacter = new Set(assets.map((x: { characterId?: string | null }) => x.characterId).filter(Boolean));
-      const hasScene = new Set(assets.map((x: { sceneId?: string | null }) => x.sceneId).filter(Boolean));
+      const hasCharacter = new Set(assets.map((x: { character?: { id: string } | null }) => x.character?.id).filter(Boolean));
+      const hasScene = new Set(assets.map((x: { scene?: { id: string } | null }) => x.scene?.id).filter(Boolean));
       const jobs = [
         ...characters.filter((x: { id: string }) => !hasCharacter.has(x.id)).map((x: { id: string }) => ({ targetType: "character", targetId: x.id })),
         ...scenes.filter((x: { id: string }) => !hasScene.has(x.id)).map((x: { id: string }) => ({ targetType: "scene", targetId: x.id }))
