@@ -63,17 +63,18 @@ export async function POST(req: Request, { params }: Context) {
       style: z.string().trim().max(500).default("cinematic storytelling"),
       targetMinutes: z.number().int().min(1).max(180).default(15),
       mode: z.enum(["full_package", "script_only"]).default("full_package"),
+      keySlot: z.enum(["primary", "secondary"]).default("primary"),
     }).parse(await req.json());
 
     const project = await prisma.project.findUnique({ where: { id: projectId } });
     if (!project) return NextResponse.json({ error: "المشروع غير موجود" }, { status: 404 });
     const aiSettings = await getAISettings();
-    const provider = aiSettings.textProvider;
+    const provider = body.keySlot === "secondary" ? "gemini" : aiSettings.textProvider;
     const isGemini = provider === "gemini";
     const isAnthropic = provider === "anthropic";
-    const apiKey = isGemini ? process.env.GEMINI_API_KEY : isAnthropic ? process.env.ANTHROPIC_API_KEY : process.env.OPENAI_API_KEY;
+    const apiKey = isGemini ? (body.keySlot === "secondary" ? process.env.GEMINI_API_KEY_2 : process.env.GEMINI_API_KEY) : isAnthropic ? process.env.ANTHROPIC_API_KEY : process.env.OPENAI_API_KEY;
     if (!apiKey) {
-      const keyName = isGemini ? "GEMINI_API_KEY" : isAnthropic ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY";
+      const keyName = isGemini ? (body.keySlot === "secondary" ? "GEMINI_API_KEY_2" : "GEMINI_API_KEY") : isAnthropic ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY";
       return NextResponse.json({ error: "خاصك تهيّأ " + keyName + " فإعدادات الخادم قبل اختيار هاد المزوّد." }, { status: 503 });
     }
 
@@ -101,7 +102,7 @@ export async function POST(req: Request, { params }: Context) {
       body.mode === "script_only" ? "Create only a complete, polished, coherent script in continuous story form. Return empty characters and scenes arrays. Do not split into scenes or paragraphs and do not create character profiles." : "Create a complete story package: full script, synopsis, character visual bible, scene breakdown, paragraphs with speaker attribution, visual prompts, and no per-character voice profiles. All spoken content uses the single shared project narrator voice."
     ].join("\n\n");
 
-    const model = aiSettings.textModel;
+    const model = provider === "gemini" ? "gemini-3.5-flash-lite" : aiSettings.textModel;
     const defaultInputRate = provider === "openai" && model.includes("gpt-4.1-mini") ? "0.40" : "0";
     const defaultOutputRate = provider === "openai" && model.includes("gpt-4.1-mini") ? "1.60" : "0";
     const inputRate = Number(process.env.AI_INPUT_USD_PER_1M ?? (provider === "openai" ? process.env.OPENAI_INPUT_USD_PER_1M : provider === "anthropic" ? process.env.ANTHROPIC_INPUT_USD_PER_1M : process.env.GEMINI_INPUT_USD_PER_1M) ?? defaultInputRate);
