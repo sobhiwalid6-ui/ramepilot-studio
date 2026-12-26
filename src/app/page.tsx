@@ -147,21 +147,38 @@ export default function Home() {
           </div>
         </header>
 
-        <section className="fp-hero">
+        <section className="fp-hero fp-hero-future">
           <div className="fp-hero-copy">
-            <div className="fp-kicker"><span /> استوديو صناعة القصص والفيديو</div>
-            <h1>من الفكرة إلى <em>المشهد الأخير.</em></h1>
-            <p>نظّم السكريبت، الشخصيات، الصوت والصورة، ثم حوّل كل شيء إلى فيديو من مساحة عمل واحدة.</p>
+            <div className="fp-kicker"><span /> AUTONOMOUS STORY PRODUCTION / AI SYSTEM</div>
+            <h1>من فكرة بسيطة إلى <em>فيلم متكامل.</em></h1>
+            <p>FramePilot هو مركز إنتاج ذكي كيربط الكتابة، بناء العالم، الصور، الصوت والمونتاج في مسار واحد. عطِيه الفكرة، ونظّم الإنتاج من البداية حتى تصدير الفيديو.</p>
             <div className="fp-hero-actions">
-              <button className="fp-primary-btn" onClick={() => setShowCreate(true)}>＋ إنشاء مشروع جديد</button>
-              <a className="fp-secondary-btn" href="#workflow">اكتشف مراحل الإنتاج <span>←</span></a>
+              <button className="fp-primary-btn" onClick={() => setShowCreate(true)}>＋ ابدأ مشروعك الأول</button>
+              <a className="fp-secondary-btn" href="#workflow">شوف كيفاش كيخدم النظام <span>←</span></a>
             </div>
+            <div className="fp-hero-proof"><span><i/> AI-POWERED WORKFLOW</span><span><i/> ONE CREATIVE SPACE</span><span><i/> SCENE TO VIDEO</span></div>
           </div>
-          <div className="fp-hero-art" aria-hidden="true">
-            <div className="fp-art-orbit orbit-one" /><div className="fp-art-orbit orbit-two" />
-            <div className="fp-art-core"><span>F</span></div>
-            <div className="fp-art-caption"><small>CREATIVE WORKFLOW</small><strong>01 — 05</strong></div>
+          <div className="fp-hero-art fp-neural-art" aria-hidden="true">
+            <div className="fp-neural-ring ring-a"/><div className="fp-neural-ring ring-b"/><div className="fp-neural-ring ring-c"/>
+            <div className="fp-neural-node node-script"><b>01</b><span>STORY</span></div>
+            <div className="fp-neural-node node-visual"><b>02</b><span>VISUAL</span></div>
+            <div className="fp-neural-node node-audio"><b>03</b><span>AUDIO</span></div>
+            <div className="fp-neural-node node-cinema"><b>04</b><span>CINEMA</span></div>
+            <div className="fp-neural-core"><span className="fp-neural-core-glow"/><strong>FP</strong><small>AI CORE</small></div>
+            <div className="fp-neural-caption"><small>NEURAL PRODUCTION ENGINE</small><strong>IDEA → FILM</strong></div>
           </div>
+        </section>
+
+        <section className="fp-automation-strip" aria-label="كيف يعمل FramePilot">
+          <div className="fp-automation-heading"><span className="fp-live-dot"/> AUTOMATION SEQUENCE <strong>من الفكرة حتى الفيديو</strong></div>
+          <div className="fp-automation-track">
+            <div className="fp-auto-step"><span className="fp-auto-icon">✧</span><b>الفكرة</b><small>وصف المشروع</small></div>
+            <i/><div className="fp-auto-step"><span className="fp-auto-icon">◈</span><b>العقل المركزي</b><small>سكريبت منظم</small></div>
+            <i/><div className="fp-auto-step"><span className="fp-auto-icon">▧</span><b>المشاهد والصور</b><small>عالم بصري</small></div>
+            <i/><div className="fp-auto-step"><span className="fp-auto-icon">≋</span><b>الصوت</b><small>راوي ومؤثرات</small></div>
+            <i/><div className="fp-auto-step"><span className="fp-auto-icon">▶</span><b>الفيديو</b><small>معاينة وتصدير</small></div>
+          </div>
+          <p>كل مرحلة كتجهّز مخرجات المرحلة اللي من بعدها، مع بقاء التحكم والقرار النهائي عندك.</p>
         </section>
 
         {(error || notice) && <div className={error ? "fp-alert error" : "fp-alert success"} role={error ? "alert" : "status"}>
@@ -205,13 +222,16 @@ export default function Home() {
           </div>}
         </section>
 
-        <section className="fp-section fp-workflow-section" id="workflow">
-          <div className="fp-section-heading"><div><div className="fp-kicker">PRODUCTION PIPELINE</div><h2>مراحل الإنتاج</h2><p>خطة واضحة كترافق كل مشروع من الكتابة حتى التصدير.</p></div></div>
-          <div className="fp-workflow-list fp-inverted-pyramid">{workflow.map((step, index) => <div className="fp-workflow-step" key={step.number} style={{ "--step-width": `${100 - index * 11}%` } as React.CSSProperties}>
-            <span className="fp-workflow-number">{step.number}</span><div><strong>{step.title}</strong><small>{step.detail}</small></div>
-            <span className="fp-workflow-arrow" aria-hidden="true">{index === workflow.length - 1 ? "◆" : "⌄"}</span>
-          </div>)}</div>
-          <p className="fp-workflow-footnote">اختار المشروع أولاً، ومن داخلو تقدر تنتقل بين الأدوات ديال كل مرحلة.</p>
+        <section className="fp-section fp-workflow-section fp-workflow-future" id="workflow">
+          <div className="fp-section-heading"><div><div className="fp-kicker">AUTOMATED PRODUCTION PIPELINE</div><h2>منظومة إنتاج مترابطة</h2><p>ماشي أدوات متفرقة؛ كل وحدة كتكمّل الخدمة ديال اللي قبل منها وكتحضّر اللي من بعدها.</p></div></div>
+          <div className="fp-pipeline-visual">
+            {workflow.map((step,index)=><div className="fp-pipeline-node" key={step.number}>
+              <div className="fp-pipeline-node-top"><span>{step.number}</span><i>{index===0?"✧":index===1?"◈":index===2?"▧":index===3?"≋":"▶"}</i></div>
+              <strong>{step.title}</strong><small>{step.detail}</small>
+              <div className="fp-pipeline-node-state"><span/> {index===0?"توليد وتنظيم":index===1?"بناء وربط":index===2?"توليد بصري":index===3?"تسجيل ومزامنة":"تركيب وتصدير"}</div>
+            </div>)}
+          </div>
+          <p className="fp-workflow-footnote">الأتمتة كتسرّع العمل وتربط المراحل، وأنت كتبقى المتحكم فكل قرار ومخرج قبل الانتقال للمرحلة التالية.</p>
         </section>
 
         <footer className="fp-footer"><span>FramePilot Studio</span><span>مساحة إبداعية منظمة لصناعة القصص المرئية.</span></footer>
