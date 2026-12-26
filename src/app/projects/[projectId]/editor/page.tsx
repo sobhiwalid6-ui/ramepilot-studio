@@ -205,7 +205,7 @@ export default function VideoEditorPage() {
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement("a");
         anchor.href = url;
-        anchor.download = (project?.title || "framepilot-video").replace(/[^a-zA-Z0-9_-]+/g, "-") || "framepilot-video" + ".webm";
+        anchor.download = ((project?.title || "framepilot-video").replace(/[^a-zA-Z0-9_-]+/g, "-") || "framepilot-video") + ".webm";
         anchor.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 60000);
         setStatus("الفيديو واجد وتحمل بصيغة WebM. تقدر تشغلو مباشرة أو تحولو لـ MP4 بأداة مجانية.");
