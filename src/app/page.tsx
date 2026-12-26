@@ -12,7 +12,17 @@ type Project = {
   _count?: { scenes: number; characters: number; imageAssets: number };
 };
 
-function StatIcon({ name }: { name: "projects" | "scenes" | "characters" | "images" }) {\n  const paths = {\n    projects: <><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></>,\n    scenes: <><rect x="3.5" y="4" width="17" height="16" rx="2.5" /><path d="M7 8h10M7 12h6M7 16h4" /></>,\n    characters: <><circle cx="12" cy="8" r="3.2" /><path d="M5.5 20c.5-3.5 2.8-5.3 6.5-5.3s6 1.8 6.5 5.3" /></>,\n    images: <><rect x="3.5" y="4" width="17" height="16" rx="2.5" /><circle cx="9" cy="9" r="1.5" /><path d="m5 17 4.5-4 3 2 2.5-2 4 4" /></>,\n  };\n  return <svg className="fp-stat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;\n}\n\nconst workflow = [
+function StatIcon({ name }: { name: "projects" | "scenes" | "characters" | "images" }) {
+  const paths = {
+    projects: <><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></>,
+    scenes: <><rect x="3.5" y="4" width="17" height="16" rx="2.5" /><path d="M7 8h10M7 12h6M7 16h4" /></>,
+    characters: <><circle cx="12" cy="8" r="3.2" /><path d="M5.5 20c.5-3.5 2.8-5.3 6.5-5.3s6 1.8 6.5 5.3" /></>,
+    images: <><rect x="3.5" y="4" width="17" height="16" rx="2.5" /><circle cx="9" cy="9" r="1.5" /><path d="m5 17 4.5-4 3 2 2.5-2 4 4" /></>,
+  };
+  return <svg className="fp-stat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
+}
+
+const workflow = [
   { number: "01", title: "بناء القصة", detail: "الفكرة والسكريبت والعقل المركزي", tab: "السكريبت" },
   { number: "02", title: "تجهيز المشاهد", detail: "تقسيم الأحداث وترتيب اللقطات", tab: "المشاهد" },
   { number: "03", title: "بناء الشخصيات", detail: "ملفات بصرية ثابتة للشخصيات", tab: "الشخصيات" },
@@ -98,7 +108,8 @@ export default function Home() {
 
   const totals = useMemo(() => ({
     scenes: projects.reduce((n, p) => n + (p._count?.scenes || 0), 0),
-    characters: projects.reduce((n, p) => n + (p._count?.characters || 0), 0),\n    images: projects.reduce((n, p) => n + (p._count?.imageAssets || 0), 0),
+    characters: projects.reduce((n, p) => n + (p._count?.characters || 0), 0),
+    images: projects.reduce((n, p) => n + (p._count?.imageAssets || 0), 0),
   }), [projects]);
 
   const formatDate = (value?: string) => {
