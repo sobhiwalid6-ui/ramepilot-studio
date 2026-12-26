@@ -9,10 +9,10 @@ type Project = {
   updatedAt?: string;
   createdAt?: string;
   progress?: number;
-  _count?: { scenes: number; characters: number };
+  _count?: { scenes: number; characters: number; imageAssets: number };
 };
 
-const workflow = [
+function StatIcon({ name }: { name: "projects" | "scenes" | "characters" | "images" }) {\n  const paths = {\n    projects: <><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></>,\n    scenes: <><rect x="3.5" y="4" width="17" height="16" rx="2.5" /><path d="M7 8h10M7 12h6M7 16h4" /></>,\n    characters: <><circle cx="12" cy="8" r="3.2" /><path d="M5.5 20c.5-3.5 2.8-5.3 6.5-5.3s6 1.8 6.5 5.3" /></>,\n    images: <><rect x="3.5" y="4" width="17" height="16" rx="2.5" /><circle cx="9" cy="9" r="1.5" /><path d="m5 17 4.5-4 3 2 2.5-2 4 4" /></>,\n  };\n  return <svg className="fp-stat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;\n}\n\nconst workflow = [
   { number: "01", title: "بناء القصة", detail: "الفكرة والسكريبت والعقل المركزي", tab: "السكريبت" },
   { number: "02", title: "تجهيز المشاهد", detail: "تقسيم الأحداث وترتيب اللقطات", tab: "المشاهد" },
   { number: "03", title: "بناء الشخصيات", detail: "ملفات بصرية ثابتة للشخصيات", tab: "الشخصيات" },
@@ -98,7 +98,7 @@ export default function Home() {
 
   const totals = useMemo(() => ({
     scenes: projects.reduce((n, p) => n + (p._count?.scenes || 0), 0),
-    characters: projects.reduce((n, p) => n + (p._count?.characters || 0), 0),
+    characters: projects.reduce((n, p) => n + (p._count?.characters || 0), 0),\n    images: projects.reduce((n, p) => n + (p._count?.imageAssets || 0), 0),
   }), [projects]);
 
   const formatDate = (value?: string) => {
@@ -159,9 +159,9 @@ export default function Home() {
         </div>}
 
         <section className="fp-metrics" aria-label="ملخص المشاريع">
-          <article className="fp-metric"><div className="fp-metric-top"><span>إجمالي المشاريع</span><i>▤</i></div><strong>{loading ? "…" : projects.length}</strong><small>مشاريع محفوظة في مساحة العمل</small></article>
-          <article className="fp-metric"><div className="fp-metric-top"><span>المشاهد</span><i>▧</i></div><strong>{loading ? "…" : totals.scenes}</strong><small>مشاهد مرتبطة بالمشاريع</small></article>
-          <article className="fp-metric"><div className="fp-metric-top"><span>الشخصيات</span><i>♙</i></div><strong>{loading ? "…" : totals.characters}</strong><small>ملفات شخصيات محفوظة</small></article>
+          <article className="fp-metric"><div className="fp-metric-top"><span>إجمالي المشاريع</span><i><StatIcon name="projects" /></i></div><strong>{loading ? "…" : projects.length}</strong><small>مشاريع محفوظة في مساحة العمل</small></article>
+          <article className="fp-metric"><div className="fp-metric-top"><span>المشاهد</span><i><StatIcon name="scenes" /></i></div><strong>{loading ? "…" : totals.scenes}</strong><small>مشاهد مرتبطة بالمشاريع</small></article>
+          <article className="fp-metric"><div className="fp-metric-top"><span>الشخصيات</span><i><StatIcon name="characters" /></i></div><strong>{loading ? "…" : totals.characters}</strong><small>ملفات شخصيات محفوظة</small></article>
           <article className="fp-metric fp-metric-note"><div className="fp-metric-top"><span>طريقة العمل</span><i>✦</i></div><strong>منظّمة</strong><small>كل مرحلة مرتبطة بالمشروع ديالها</small></article>
         </section>
 
@@ -186,7 +186,7 @@ export default function Home() {
               <div className="fp-project-card-head"><span className="fp-project-index">{String(index + 1).padStart(2, "0")}</span><span className="fp-project-kind">{project.kind || "قصة"}</span></div>
               <h3>{project.title}</h3>
               <p className="fp-project-date">آخر تحديث: {formatDate(project.updatedAt || project.createdAt)}</p>
-              <div className="fp-project-stats"><span>{project._count?.scenes || 0} مشهد</span><span>{project._count?.characters || 0} شخصية</span></div>
+              <div className="fp-project-stats"><span><StatIcon name="scenes" />{project._count?.scenes || 0}<small>مشاهد</small></span><span><StatIcon name="characters" />{project._count?.characters || 0}<small>شخصيات</small></span><span><StatIcon name="images" />{project._count?.imageAssets || 0}<small>صور</small></span></div>
               <div className="fp-project-progress"><div><span>تقدم الإنتاج</span><strong>{Math.max(0, Math.min(100, project.progress || 0))}%</strong></div><div className="fp-progress-track"><i style={{ width: Math.max(0, Math.min(100, project.progress || 0)) + "%" }} /></div></div>
               <Link href={"/projects/" + project.id} className="fp-open-project">فتح مساحة المشروع <span>←</span></Link>
               <div className="fp-project-danger-zone"><span>إدارة المشروع</span><button onClick={() => setDeleteTarget(project)} aria-label={"حذف " + project.title}>حذف المشروع</button></div>
