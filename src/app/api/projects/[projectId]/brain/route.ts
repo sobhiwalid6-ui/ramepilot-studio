@@ -156,9 +156,9 @@ export async function POST(req: Request, { params }: Context) {
         store: false
       });
       outputText = interaction.output_text || undefined;
-      const usage = (interaction as unknown as { usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number } }).usage;
-      inputTokens = usage?.input_tokens ?? 0;
-      outputTokens = usage?.output_tokens ?? 0;
+      const usage = (interaction as unknown as { usage?: { total_input_tokens?: number; total_output_tokens?: number; input_tokens?: number; output_tokens?: number; total_tokens?: number } }).usage;
+      inputTokens = usage?.total_input_tokens ?? usage?.input_tokens ?? 0;
+      outputTokens = usage?.total_output_tokens ?? usage?.output_tokens ?? 0;
       totalTokens = usage?.total_tokens ?? inputTokens + outputTokens;
     } else {
       const endpoint = isAnthropic ? "https://api.anthropic.com/v1/messages" : "https://api.openai.com/v1/responses";
