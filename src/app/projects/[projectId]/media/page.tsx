@@ -8,7 +8,7 @@ type Scene = { id: string; title: string };
 type Character = { id: string; name: string };
 type Paragraph = { id: string; text: string; order: number; audioUrl?: string | null };
 type Script = { id: string; title: string; paragraphs: Paragraph[] };
-type Asset = { id: string; kind: string; name: string; mimeType: string; sizeBytes: number; createdAt: string };
+type Asset = { id: string; kind: string; name: string; mimeType: string; sizeBytes: number; createdAt: string; dataUrl?: string };
 
 export default function MediaStudioPage() {
   const { projectId } = useParams<{ projectId: string }>();
@@ -80,7 +80,7 @@ export default function MediaStudioPage() {
     <section className="card"><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,flexWrap:"wrap"}}><h2 className="section-title">الملفات المحفوظة</h2><span className="pill">{filtered.length} ملف</span></div>
       {!filtered.length?<p className="muted">مازال ما كاين حتى ملف من هاد النوع.</p>:<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(230px,1fr))",gap:10}}>
         {filtered.map(a=><article className="card" key={a.id} style={{padding:12}}>
-          <b style={{display:"block",overflowWrap:"anywhere"}}>{a.name}</b><div className="muted" style={{fontSize:12,marginTop:6}}>{a.mimeType} · {(a.sizeBytes/1024/1024).toFixed(1)} MB</div>
+          <b style={{display:"block",overflowWrap:"anywhere"}}>{a.name}</b><div className="muted" style={{fontSize:12,marginTop:6}}>{a.mimeType} · {(a.sizeBytes/1024/1024).toFixed(1)} MB</div>{a.kind==="music"||a.kind==="audio"?<audio controls src={a.dataUrl} style={{width:"100%",marginTop:10}}/>:a.dataUrl?<img src={a.dataUrl} alt={a.name} style={{width:"100%",height:150,objectFit:"contain",marginTop:10,borderRadius:8}}/>:null}
           <div className="muted" style={{fontSize:11,marginTop:6}}>{new Date(a.createdAt).toLocaleString("ar-MA")}</div>
         </article>)}
       </div>}
