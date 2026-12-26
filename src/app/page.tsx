@@ -70,7 +70,7 @@ export default function Home() {
     <aside className="side">
       <div className="brand">Frame<span>Pilot</span> <small className="muted">Studio</small></div>
       <div className="muted" style={{fontSize:12}}>مساحة إنتاج القصص بالذكاء الاصطناعي</div>
-      <div className="nav">{nav.map(n=><button key={n} className={tab===n?"active":""} onClick={()=>setTab(n)}>{n}</button>)}</div>
+      <div className="nav">{nav.map(n=><button key={n} className={tab===n?"active":""} onClick={()=>setTab(n)}>{n}</button>)}</div><Link href="/settings/ai" style={{display:"block",textDecoration:"none",padding:"12px 14px",borderRadius:12,border:"1px solid #2b3850",background:"rgba(139,124,255,.08)",color:"#c9c0ff",fontSize:13,fontWeight:700}}>⚙ إعدادات الذكاء الاصطناعي</Link>
       <div className="muted" style={{marginTop:"auto",fontSize:12}}>نسخة تطويرية · v1.3</div>
     </aside>
     <main className="main">
