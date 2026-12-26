@@ -170,9 +170,10 @@ export default function VideoEditorPage() {
             previewAudioRef.current = audio;
             await new Promise<void>(resolve => {
               let settled = false;
-              const finish = () => { if (settled) return; settled = true; audio.onended = null; audio.onerror = null; resolve(); };
+              const finish = () => { if (settled) return; settled = true; audio.onended = null; audio.onerror = null; audio.onpause = null; resolve(); };
               audio.onended = finish;
               audio.onerror = finish;
+              audio.onpause = finish;
               void audio.play().catch(finish);
             });
           }
