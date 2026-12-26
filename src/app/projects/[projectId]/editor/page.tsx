@@ -366,7 +366,7 @@ export default function VideoEditorPage() {
     <div className="mobile-head"><div className="brand">Frame<span>Pilot</span></div><span className="pill">Video Studio</span></div>
     <header className="top">
       <div><div className="eyebrow">FRAMEPILOT / AUTOMATIC VIDEO STUDIO</div><h1 className="h1">استوديو المونتاج التلقائي</h1><p className="muted">{project?.title||"من السكريبت إلى فيديو جاهز"}</p></div>
-      <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><Link className="btn secondary" href={"/projects/"+projectId}>رجوع للمشروع</Link><button className="btn" disabled={rendering||loading||!clips.length} onClick={()=>void exportVideo()}>{rendering?"جاري التصدير…":"إنتاج الفيديو"}</button></div>
+      <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><Link className="btn secondary" href={"/projects/"+projectId}>رجوع للمشروع</Link><Link className="btn secondary" href={"/projects/"+projectId+"/media"}>استيراد الصور والصوت والموسيقى</Link><button className="btn" disabled={rendering||loading||!clips.length} onClick={()=>void exportVideo()}>{rendering?"جاري التصدير…":"إنتاج الفيديو"}</button></div>
     </header>
     {loading?<section className="card">كنحمّلو المشروع والوسائط…</section>:error&&!project?<section className="card" role="alert" style={{color:"#ffaaaa"}}>{error}</section>:<>
       <section className="card" style={{marginBottom:16}}>
