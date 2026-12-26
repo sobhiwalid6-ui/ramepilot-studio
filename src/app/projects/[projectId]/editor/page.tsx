@@ -44,14 +44,11 @@ export default function VideoEditorPage() {
   const [converting, setConverting] = useState(false);
   const [error, setError] = useState("");
   const [previewClip, setPreviewClip] = useState(0);
-  const [previewPlaying, setPreviewPlaying] = useState(false);
   const [previewVideoUrl, setPreviewVideoUrl] = useState("");
   const [previewVideoReady, setPreviewVideoReady] = useState(false);
   const previewVideoBlobRef = useRef<Blob | null>(null);
-  const previewCancelRef = useRef(false);
-  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const [format, setFormat] = useState<"landscape" | "portrait">("landscape");
-  const [quality, setQuality] = useState<"720" | "1080">("1080");
+  const [quality, setQuality] = useState<"720" | "1080">("720");
   const [fps, setFps] = useState<24 | 30>(30);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const cancelRef = useRef(false);
@@ -145,62 +142,6 @@ export default function VideoEditorPage() {
       setAutoBuilding(false);
     }
   }, [project, images, paragraphs]);
-
-  async function playFullPreview() {
-    if (previewPlaying) {
-      previewCancelRef.current = true;
-      previewAudioRef.current?.pause();
-      setPreviewPlaying(false);
-      return;
-    }
-    if (!clips.length) return;
-    previewCancelRef.current = false;
-    setPreviewPlaying(true);
-    setError("");
-    try {
-      for (let index = 0; index < clips.length; index++) {
-        if (previewCancelRef.current) break;
-        const clip = clips[index];
-        setPreviewClip(index);
-        const sceneParagraphs = clip.paragraphIds
-          .map(id => paragraphs.find(paragraph => paragraph.id === id))
-          .filter((paragraph): paragraph is Paragraph => !!paragraph);
-        const audioParagraphs = sceneParagraphs.filter(paragraph => !!paragraph.audioUrl);
-        if (audioParagraphs.length) {
-          for (const paragraph of audioParagraphs) {
-            if (previewCancelRef.current) break;
-            const audio = new Audio(paragraph.audioUrl!);
-            previewAudioRef.current = audio;
-            await new Promise<void>(resolve => {
-              let settled = false;
-              const finish = () => { if (settled) return; settled = true; audio.onended = null; audio.onerror = null; audio.onpause = null; resolve(); };
-              audio.onended = finish;
-              audio.onerror = finish;
-              audio.onpause = finish;
-              void audio.play().catch(finish);
-            });
-          }
-        } else {
-          const waitMs = Math.max(2, clip.duration) * 1000;
-          await new Promise<void>(resolve => {
-            const started = Date.now();
-            const timer = window.setInterval(() => {
-              if (previewCancelRef.current || Date.now() - started >= waitMs) {
-                window.clearInterval(timer);
-                resolve();
-              }
-            }, 100);
-          });
-        }
-      }
-      if (!previewCancelRef.current) setStatus("سالات معاينة القصة كاملة: " + clips.length + " مشهد.");
-    } finally {
-      previewAudioRef.current?.pause();
-      previewAudioRef.current = null;
-      previewCancelRef.current = false;
-      setPreviewPlaying(false);
-    }
-  }
 
   function updateClip(index: number, patch: Partial<Clip>) {
     setClips(current => current.map((clip, i) => i === index ? { ...clip, ...patch } : clip));
@@ -389,7 +330,7 @@ export default function VideoEditorPage() {
         recorder.ondataavailable=event=>{if(event.data.size)chunks.push(event.data);};
         const stopped=new Promise<Blob>((resolve,reject)=>{
           recorder!.onstop=()=>resolve(new Blob(chunks,{type:recorder!.mimeType||"video/webm"}));
-          recorder!.onerror=()=>reject(new Error("وقع خطأ أثناء تسجيل الفيديو."));
+          recorder!.onerror=(event)=>reject(new Error("فشل تسجيل الفيديو داخل المتصفح: "+(event instanceof ErrorEvent ? event.message : "MediaRecorder error")+". جرّب 720p وأغلق التطبيقات الأخرى."));
         });
         await audioContext.resume();
         recorder.start(1000);
@@ -449,7 +390,7 @@ export default function VideoEditorPage() {
         recorder.ondataavailable=event=>{if(event.data.size)chunks.push(event.data);};
         const stopped=new Promise<Blob>((resolve,reject)=>{
           recorder!.onstop=()=>resolve(new Blob(chunks,{type:recorder!.mimeType||"video/webm"}));
-          recorder!.onerror=()=>reject(new Error("وقع خطأ أثناء تسجيل الفيديو."));
+          recorder!.onerror=(event)=>reject(new Error("فشل تسجيل الفيديو داخل المتصفح: "+(event instanceof ErrorEvent ? event.message : "MediaRecorder error")+". جرّب 720p وأغلق التطبيقات الأخرى."));
         });
         recorder.start(1000);
         let globalOffset = 0;
