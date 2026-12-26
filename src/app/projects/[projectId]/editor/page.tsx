@@ -24,6 +24,30 @@ function safeName(value: string) {
   return value.normalize("NFKD").replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "framepilot-video";
 }
 
+const PREVIEW_DB = "framepilot-local-previews";
+const PREVIEW_STORE = "previews";
+function openPreviewDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") return reject(new Error("التخزين المحلي غير متاح."));
+    const request = indexedDB.open(PREVIEW_DB, 1);
+    request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains(PREVIEW_STORE)) request.result.createObjectStore(PREVIEW_STORE); };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error("تعذر فتح التخزين المحلي."));
+  });
+}
+async function saveLocalPreview(projectId: string, blob: Blob) {
+  const db = await openPreviewDb();
+  try { await new Promise<void>((resolve, reject) => { const tx = db.transaction(PREVIEW_STORE, "readwrite"); tx.objectStore(PREVIEW_STORE).put({ blob, size: blob.size, savedAt: Date.now() }, projectId); tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error); }); } finally { db.close(); }
+}
+async function loadLocalPreview(projectId: string): Promise<Blob | null> {
+  const db = await openPreviewDb();
+  try { return await new Promise((resolve, reject) => { const tx = db.transaction(PREVIEW_STORE, "readonly"); const req = tx.objectStore(PREVIEW_STORE).get(projectId); req.onsuccess = () => resolve(req.result?.blob instanceof Blob ? req.result.blob : null); req.onerror = () => reject(req.error); }); } finally { db.close(); }
+}
+async function deleteLocalPreview(projectId: string) {
+  const db = await openPreviewDb();
+  try { await new Promise<void>((resolve, reject) => { const tx = db.transaction(PREVIEW_STORE, "readwrite"); tx.objectStore(PREVIEW_STORE).delete(projectId); tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); }); } finally { db.close(); }
+}
+
 function estimateNarrationDuration(text: string) {
   return Math.max(4, Math.min(30, Math.ceil(text.trim().split(/\s+/).filter(Boolean).length / 2.35)));
 }
@@ -46,6 +70,7 @@ export default function VideoEditorPage() {
   const [previewClip, setPreviewClip] = useState(0);
   const [previewVideoUrl, setPreviewVideoUrl] = useState("");
   const [previewVideoReady, setPreviewVideoReady] = useState(false);
+  const [previewDownloadPending, setPreviewDownloadPending] = useState(false);
   const previewVideoBlobRef = useRef<Blob | null>(null);
   const [format, setFormat] = useState<"landscape" | "portrait">("landscape");
   const [quality, setQuality] = useState<"720" | "1080">("720");
@@ -91,6 +116,18 @@ export default function VideoEditorPage() {
   }, [projectId]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    let active = true;
+    void loadLocalPreview(projectId).then(blob => {
+      if (!active || !blob) return;
+      previewVideoBlobRef.current = blob;
+      setPreviewVideoUrl(URL.createObjectURL(blob));
+      setPreviewVideoReady(true);
+      setStatus("استرجعنا المعاينة المحفوظة من هاد الجهاز؛ ما محتاجش تعاود التركيب.");
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [projectId]);
 
   const autoAssemble = useCallback(async () => {
     if (!project) return null;
@@ -381,7 +418,9 @@ export default function VideoEditorPage() {
         previewVideoBlobRef.current = blob;
         setPreviewVideoUrl(URL.createObjectURL(blob));
         setPreviewVideoReady(true);
-        setStatus("وجد الفيديو الكامل للمعاينة: "+renderClips.length+" مشهد، "+Math.ceil(totalSeconds)+" ثانية. تفرج فيه، ومن بعد حوّلو إلى MP4.");
+        setPreviewDownloadPending(false);
+        try { await saveLocalPreview(projectId, blob); setStatus("وجد الفيديو وتحفظ فهاد الجهاز. تقدر تدير Actualiser وترجع تكمل."); }
+        catch { setStatus("وجد الفيديو للمعاينة، ولكن تعذر حفظ نسخة دائمة في المتصفح."); }
       } else {
         const mimeTypes=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"];
         const mimeType=mimeTypes.find(type=>MediaRecorder.isTypeSupported(type));
@@ -424,7 +463,9 @@ export default function VideoEditorPage() {
         previewVideoBlobRef.current = blob;
         setPreviewVideoUrl(URL.createObjectURL(blob));
         setPreviewVideoReady(true);
-        setStatus("وجد الفيديو الكامل للمعاينة. ملاحظة: ما كاين حتى تسجيل صوتي مربوط بالمشاهد.");
+        setPreviewDownloadPending(false);
+        try { await saveLocalPreview(projectId, blob); setStatus("وجد الفيديو وتحفظ فهاد الجهاز. تقدر ترجع ليه حتى من بعد Actualiser."); }
+        catch { setStatus("وجد الفيديو للمعاينة، ولكن تعذر حفظ نسخة دائمة في المتصفح."); }
       }
     } catch(e) {
       setError(e instanceof Error?e.message:"تعذر تركيب فيديو المعاينة");
@@ -451,10 +492,24 @@ export default function VideoEditorPage() {
     setError("");
     try {
       await convertAndDownloadMp4(blob, safeName(project?.title || "framepilot-story") + ".mp4");
+      setPreviewDownloadPending(true);
+      setStatus("بدأ تحميل MP4. منين تتأكد أنه وصل للتنزيلات، ضغط على زر حذف المعاينة باش نفرغو المساحة.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "تعذر تحويل فيديو المعاينة إلى MP4");
       setStatus("");
     }
+  }
+
+  async function confirmMp4DownloadedAndClearPreview() {
+    if (!previewDownloadPending) return;
+    try {
+      await deleteLocalPreview(projectId);
+      previewVideoBlobRef.current = null;
+      setPreviewVideoReady(false);
+      setPreviewDownloadPending(false);
+      setPreviewVideoUrl(current => { if (current) URL.revokeObjectURL(current); return ""; });
+      setStatus("تحيدات المعاينة المؤقتة؛ ملف MP4 اللي حملتي بقى فالتنزيلات.");
+    } catch { setError("ما قدرناش نحذف المعاينة المحفوظة؛ ملف MP4 ما تأثرش."); }
   }
 
   useEffect(() => () => {
@@ -487,7 +542,7 @@ export default function VideoEditorPage() {
       </section>
       <section className="card" style={{marginBottom:16}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}><h2 className="section-title" style={{margin:0}}>مشاهدة القصة كاملة</h2><button className="btn secondary" disabled={!clips.length || rendering || autoBuilding} onClick={()=>void renderFullPreview()}>{rendering?"كنركبو الفيديو…":"إعادة تركيب المعاينة"}</button></div>
-        <p className="muted" style={{fontSize:12,marginTop:8}}>هنا كتشوف القصة كاملة كفيديو واحد بالصورة والصوت. المعاينة ما كتحولش MP4 وما كتستهلكش رصيد توليد الذكاء الاصطناعي.</p>
+        <p className="muted" style={{fontSize:12,marginTop:8}}>المعاينة كتتحفظ محلياً فهاد الجهاز باش ما تضيعش مع Actualiser؛ ما كتستهلكش رصيد AI. التخزين محلي وما كيتزامنش بين الأجهزة.</p>
         {previewVideoUrl ? <video key={previewVideoUrl} controls playsInline preload="metadata" src={previewVideoUrl} style={{display:"block",width:"100%",maxHeight:650,aspectRatio:format==="landscape"?"16/9":"9/16",background:"#05070c",border:"1px solid #29364b",borderRadius:16}} /> : <div style={{background:"#05070c",border:"1px solid #29364b",borderRadius:16,aspectRatio:format==="landscape"?"16/9":"9/16",maxHeight:520,display:"grid",placeItems:"center",padding:20,textAlign:"center"}}><div className="muted">ضغط على «تركيب القصة كاملة للمعاينة» باش يتوجد الفيديو الكامل هنا.</div></div>}
         {currentScene&&<p className="muted" style={{fontSize:12,marginTop:10}}>المشهد المحدد فـ Timeline: {currentScene.title}</p>}
       </section>
@@ -517,7 +572,7 @@ export default function VideoEditorPage() {
         </div>}
       </section>
       <section className="card" style={{marginTop:16}}>
-        <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",justifyContent:"space-between"}}><div><b>تحويل الفيديو إلى MP4</b><p className="muted" style={{fontSize:13,margin:"5px 0"}}>هاد المرحلة كتجي من بعد ما تتفرج فالفيديو الكامل وتأكد أن الصورة والصوت والترتيب مزيانين.</p></div><div style={{display:"flex",gap:8}}><button className="btn secondary" disabled={!rendering} onClick={()=>{cancelRef.current=true;setStatus("كنوقفو التركيب…");}}>إيقاف التركيب</button><button className="btn" disabled={!previewVideoReady||rendering||converting} onClick={()=>void convertPreviewToMp4()}>{converting?"كنحوّلو MP4…":"تحويل المعاينة إلى MP4"}</button></div></div>
+        <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",justifyContent:"space-between"}}><div><b>تحويل الفيديو إلى MP4</b><p className="muted" style={{fontSize:13,margin:"5px 0"}}>هاد المرحلة كتجي من بعد ما تتفرج فالفيديو الكامل وتأكد أن الصورة والصوت والترتيب مزيانين.</p></div><div style={{display:"flex",gap:8}}><button className="btn secondary" disabled={!rendering} onClick={()=>{cancelRef.current=true;setStatus("كنوقفو التركيب…");}}>إيقاف التركيب</button><button className="btn" disabled={!previewVideoReady||rendering||converting} onClick={()=>void convertPreviewToMp4()}>{converting?"كنحوّلو MP4…":"تحويل المعاينة إلى MP4"}</button>{previewDownloadPending&&<button className="btn secondary" onClick={()=>void confirmMp4DownloadedAndClearPreview()}>تأكدت من التحميل · حذف المعاينة</button>}</div></div>
         {rendering && !converting && <div role="status" aria-live="polite" style={{marginTop:16,padding:14,borderRadius:14,background:"#0d121a",border:"1px solid #343d4c"}}><div style={{display:"flex",justifyContent:"space-between",gap:10,marginBottom:8}}><b>تركيب المشاهد والصوت</b><b>{renderProgress}%</b></div><div style={{height:9,borderRadius:99,background:"#303948",overflow:"hidden"}}><div style={{height:"100%",width:renderProgress+"%",background:"#b65a75",transition:"width .2s ease"}}/></div><p className="muted" style={{margin:"8px 0 0",fontSize:12}}>{status} · المتبقي: {100-renderProgress}%</p></div>}
         {converting && <div role="status" aria-live="polite" style={{ display: "flex", alignItems: "center", gap: 16, marginTop: 16, padding: 14, borderRadius: 14, background: "#0d121a", border: "1px solid #343d4c" }}>
           <div style={{ width: 92, height: 92, flex: "0 0 92px", position: "relative" }}>
