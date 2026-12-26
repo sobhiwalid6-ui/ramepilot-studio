@@ -14,7 +14,6 @@ async function api(url: string, init?: RequestInit) {
   if (!response.ok) throw new Error(data.error || "وقع خطأ");
   return data;
 }
-const percent = (done: number, total: number) => total ? Math.min(100, Math.round(done / total * 100)) : 0;
 
 export default function ProductionControlCenter({ projectId, onNavigate }: Props) {
   const [summary, setSummary] = useState<Summary | null>(null);
