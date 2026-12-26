@@ -8,12 +8,15 @@ export const dynamic = "force-dynamic";
 
 const schema = z.object({
   textProvider: z.enum(["gemini", "openai", "anthropic"]),
-  textModel: z.string().trim().min(1).max(120),
   imageProvider: z.enum(["pollinations", "gemini"]),
-  imageModel: z.string().trim().min(1).max(120),
   audioProvider: z.literal("hakim"),
-  audioModel: z.string().trim().min(1).max(120),
 });
+
+const fixedModels = {
+  text: { gemini: "gemini-2.5-flash", openai: "gpt-4.1-mini", anthropic: "claude-3-5-sonnet-latest" },
+  image: { pollinations: "flux", gemini: "gemini-2.5-flash-image" },
+  audio: { hakim: "hakim-fast-v1" },
+} as const;
 
 export async function GET() {
   const [settings, providers] = await Promise.all([getAISettings(), Promise.resolve(getProviderStatus())]);
@@ -33,10 +36,16 @@ export async function PATCH(req: Request) {
     if (!configured.has(input.audioProvider)) {
       return NextResponse.json({ error: "المزوّد المختار للصوت مازال ما عندوش API Key مهيأ." }, { status: 400 });
     }
+    const data = {
+      ...input,
+      textModel: fixedModels.text[input.textProvider],
+      imageModel: fixedModels.image[input.imageProvider],
+      audioModel: fixedModels.audio[input.audioProvider],
+    };
     const settings = await prisma.aISettings.upsert({
       where: { id: "global" },
-      create: { id: "global", ...input },
-      update: input,
+      create: { id: "global", ...data },
+      update: data,
     });
     return NextResponse.json({ ok: true, settings });
   } catch (error) {
