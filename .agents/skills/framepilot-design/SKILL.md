@@ -76,3 +76,27 @@ Before calling UI work complete, verify:
 - Taste Skill: https://github.com/Leonxlnx/taste-skill (MIT). Its design-direction and browser-review workflow is a reference; this project skill is a FramePilot-specific workflow, not a bundled copy of the upstream package.
 - shadcn/ui: https://github.com/shadcn-ui/ui (MIT). Use selectively for accessible, customizable React components.
 - Keep attribution and each dependency's license when copying or vendoring upstream code.
+
+
+## 10. Apply the two upstream design skills
+
+This project skill combines selected principles from two public references. It does not claim that the underlying model has been retrained, and it does not vendor or copy their full skill packages.
+
+### UI/UX Pro Max
+Reference: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill
+- Prioritize accessibility, touch interaction, performance, responsive layout, typography/color tokens, form feedback, and predictable navigation.
+- For RTL, check directional icons, ordering, mixed Arabic/Latin content, and mobile layouts explicitly.
+- Prefer one coherent design system over one-off styling.
+- Do not claim that the upstream searchable database or CLI was run unless its files and search script are actually present and executed in this repository.
+
+### Anthropic Frontend Design
+Reference: https://github.com/anthropics/skills/tree/main/skills/frontend-design
+- Begin with the actual subject matter and the creator's task; make the interface feel like a story-production studio rather than a generic SaaS dashboard.
+- Plan color, typography, layout, and interaction before coding; critique the plan for generic defaults.
+- Use structure to communicate workflow and hierarchy, not decoration.
+- Use motion sparingly and only when it explains a state change or user action.
+- Write concise, specific interface copy from the creator's point of view.
+- Review the result against the brief and remove unnecessary visual elements.
+
+### Combined rule
+Use UI/UX Pro Max for the usability/accessibility quality floor, and Frontend Design for a distinctive, subject-led visual point of view. FramePilot's existing design tokens, behavior, routes, and data contracts remain authoritative.
