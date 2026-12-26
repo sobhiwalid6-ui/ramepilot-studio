@@ -22,6 +22,8 @@ export default function Home() {
   const [kind, setKind] = useState("قصة / Recap");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
 
   async function loadProjects() {
@@ -63,6 +65,23 @@ export default function Home() {
     }
   }
 
+  async function deleteProject() {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    setError("");
+    try {
+      const response = await fetch("/api/projects/" + deleteTarget.id, { method: "DELETE" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "تعذر حذف المشروع");
+      setProjects(current => current.filter(project => project.id !== deleteTarget.id));
+      setDeleteTarget(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "وقع خطأ أثناء حذف المشروع");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   const total = useMemo(() => projects.length, [projects]);
   const formatDate = (value?: string) => value ? new Date(value).toLocaleDateString("ar-MA") : "الآن";
 
@@ -70,7 +89,7 @@ export default function Home() {
     <aside className="side">
       <div className="brand">Frame<span>Pilot</span> <small className="muted">Studio</small></div>
       <div className="muted" style={{fontSize:12}}>مساحة إنتاج القصص بالذكاء الاصطناعي</div>
-      <div className="nav">{nav.map(n=><button key={n} className={tab===n?"active":""} onClick={()=>setTab(n)}>{n}</button>)}</div>
+      <div className="nav">{nav.map(n=><button key={n} className={tab===n?"active":""} onClick={()=>setTab(n)}>{n}</button>)}</div><Link href="/settings/ai" style={{display:"block",textDecoration:"none",padding:"12px 14px",borderRadius:12,border:"1px solid #2b3850",background:"rgba(139,124,255,.08)",color:"#c9c0ff",fontSize:13,fontWeight:700}}>⚙ إعدادات الذكاء الاصطناعي</Link>
       <div className="muted" style={{marginTop:"auto",fontSize:12}}>نسخة تطويرية · v1.3</div>
     </aside>
     <main className="main">
@@ -89,13 +108,19 @@ export default function Home() {
       <div className="workspace">
         <section className="card">
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><h2 className="section-title">مشاريعك الأخيرة</h2><button className="muted" style={{background:"none",border:0}} onClick={()=>setTab("المشاريع")}>عرض الكل</button></div>
-          {loading ? <div className="muted">جاري تحميل المشاريع…</div> : projects.length===0 ? <div className="muted">ما كاين حتى مشروع محفوظ. أنشئ أول مشروع ديالك.</div> : projects.map(p=><div className="project" key={p.id}><div><Link href={"/projects/"+p.id} style={{color:"#c5bdff",fontWeight:800,textDecoration:"none"}}>{p.title} ← فتح المشروع</Link><div className="muted" style={{fontSize:12,marginTop:5}}>{p.kind} · {formatDate(p.updatedAt||p.createdAt)}</div><div className="progress"><i style={{width:(p.progress||0)+"%"}}/></div></div><span className="pill">{p.progress? p.progress+"%":"جديد"}</span></div>)}
+          {loading ? <div className="muted">جاري تحميل المشاريع…</div> : projects.length===0 ? <div className="muted">ما كاين حتى مشروع محفوظ. أنشئ أول مشروع ديالك.</div> : projects.map(p=><div className="project" key={p.id}><div style={{minWidth:0,flex:1}}><Link href={"/projects/"+p.id} style={{color:"#c5bdff",fontWeight:800,textDecoration:"none"}}>{p.title} ← فتح المشروع</Link><div className="muted" style={{fontSize:12,marginTop:5}}>{p.kind} · {formatDate(p.updatedAt||p.createdAt)}</div><div className="progress"><i style={{width:(p.progress||0)+"%"}}/></div></div><div style={{display:"flex",alignItems:"center",gap:8,flexShrink:0}}><span className="pill">{p.progress? p.progress+"%":"جديد"}</span><Link className="btn secondary" style={{padding:"7px 10px",fontSize:12,textDecoration:"none"}} href={"/projects/"+p.id+"/editor"}>المونتاج</Link><button className="btn secondary" style={{padding:"7px 10px",fontSize:12,borderColor:"#70404a",color:"#ffaaaa"}} onClick={()=>setDeleteTarget(p)} aria-label={"حذف "+p.title}>حذف</button></div></div>)}
         </section>
         <section className="card"><h2 className="section-title">مسار الإنتاج</h2><div className="quick">{["1. كتابة السكريبت","2. تقسيم المشاهد","3. بناء ملفات الشخصيات","4. إعداد الصوت","5. توليد الصور والفيديو","6. المونتاج والتصدير"].map((x,i)=><button key={x} onClick={()=>setTab(["السكريبت","المشاهد","الشخصيات","الصوت","المشاهد","التصدير"][i])}>{x} <span className="muted"> ←</span></button>)}</div></section>
       </div>
       <section className="card" style={{marginTop:16}}><h2 className="section-title">مركز الحالة</h2><div className="muted" style={{lineHeight:1.9,fontSize:13}}>المشاريع كتتحمل وكتتحفظ عبر API وقاعدة البيانات. خاص إعداد PostgreSQL في Vercel قبل ما يخدم الحفظ الدائم.</div></section>
     </main>
     <nav className="bottomnav">{["الرئيسية","المشاريع","المشاهد","الشخصيات","الصوت"].map(n=><button key={n} className={tab===n?"active":""} onClick={()=>setTab(n)}>{n}</button>)}</nav>
+    {deleteTarget&&<div className="modal" role="presentation" onClick={()=>!deleting&&setDeleteTarget(null)}><div className="modalbox" role="dialog" aria-modal="true" aria-labelledby="delete-project-title" onClick={e=>e.stopPropagation()}>
+      <h2 id="delete-project-title" className="section-title" style={{color:"#ffaaaa"}}>حذف المشروع نهائياً؟</h2>
+      <p style={{lineHeight:1.8}}>واش متأكد بغيتي تحذف <b>{deleteTarget.title}</b>؟ غادي يتحذف المشروع ومعاه السكريبتات والفقرات والمشاهد والشخصيات والصور والتسجيلات المرتبطة به. هاد العملية ما يمكنش التراجع عليها.</p>
+      {error&&<p role="alert" style={{color:"#ffaaaa"}}>{error}</p>}
+      <div style={{display:"flex",gap:8,justifyContent:"flex-start",flexWrap:"wrap"}}><button className="btn" disabled={deleting} style={{background:"linear-gradient(135deg,#d94b62,#a72e48)"}} onClick={()=>void deleteProject()}>{deleting?"جاري الحذف…":"نعم، احذف المشروع"}</button><button className="btn secondary" disabled={deleting} onClick={()=>setDeleteTarget(null)}>إلغاء</button></div>
+    </div></div>}
     {show&&<div className="modal" onClick={()=>!saving&&setShow(false)}><div className="modalbox" onClick={e=>e.stopPropagation()}>
       <h2 className="section-title">إنشاء مشروع جديد</h2><label>اسم المشروع</label><input className="field" value={title} onChange={e=>setTitle(e.target.value)} placeholder="مثلاً: حارس الظلال"/>
       <label>نوع المحتوى</label><select className="field" value={kind} onChange={e=>setKind(e.target.value)}><option>قصة / Recap</option><option>فانتازيا</option><option>أنمي</option><option>وثائقي</option></select>

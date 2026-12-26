@@ -1,0 +1,88 @@
+"use client";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import Link from "next/link";
+
+type ProviderName = "gemini" | "openai" | "anthropic" | "pollinations" | "hakim";
+type Provider = { name: ProviderName; configured: boolean; capability: string; model: string; envKey: string };
+type Settings = { textProvider: "gemini" | "openai" | "anthropic"; textModel: string; imageProvider: "pollinations" | "gemini"; imageModel: string; audioProvider: "hakim"; audioModel: string };
+const labels: Record<ProviderName,string> = { gemini:"Google Gemini", openai:"OpenAI", anthropic:"Anthropic Claude", pollinations:"Pollinations AI", hakim:"Hakim AI" };
+const defaults: Record<string,string> = { gemini:"gemini-2.5-flash", openai:"gpt-4.1-mini", anthropic:"claude-3-5-sonnet-latest", pollinations:"flux", hakim:"hakim-fast-v1" };
+const initial: Settings = { textProvider:"gemini", textModel:defaults.gemini, imageProvider:"pollinations", imageModel:defaults.pollinations, audioProvider:"hakim", audioModel:defaults.hakim };
+export default function AISettingsPage() {
+ const [providers,setProviders]=useState<Provider[]>([]);
+ const [settings,setSettings]=useState<Settings>(initial);
+ const [loading,setLoading]=useState(true);
+ const [saving,setSaving]=useState(false);
+ const [error,setError]=useState("");
+ const [notice,setNotice]=useState("");
+ const configured=useMemo(()=>new Set(providers.filter(p=>p.configured).map(p=>p.name)),[providers]);
+ async function load() {
+  setLoading(true); setError("");
+  try {
+   const r=await fetch("/api/settings/ai",{cache:"no-store"});
+   const d=await r.json();
+   if(!r.ok) throw new Error(d.error||"تعذر تحميل الإعدادات");
+   setProviders(d.providers||[]);
+   setSettings(d.settings||initial);
+  } catch(e) { setError(e instanceof Error?e.message:"وقع خطأ أثناء التحميل"); }
+  finally { setLoading(false); }
+ }
+ useEffect(()=>{void load();},[]);
+ function change<K extends keyof Settings>(key:K,value:Settings[K]) { setSettings(old=>({...old,[key]:value})); }
+ function selectText(provider:Settings["textProvider"]) { change("textProvider",provider); change("textModel",defaults[provider]); }
+ function selectImage(provider:Settings["imageProvider"]) { change("imageProvider",provider); change("imageModel",defaults[provider]); }
+ async function save() {
+  setSaving(true); setError(""); setNotice("");
+  try {
+   const r=await fetch("/api/settings/ai",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(settings)});
+   const d=await r.json();
+   if(!r.ok) throw new Error(d.error||"تعذر حفظ الإعدادات");
+   setSettings(d.settings); setNotice("تحفظات الإعدادات بنجاح. التغييرات ولات هي المعتمدة فالطلبات الجديدة.");
+  } catch(e) { setError(e instanceof Error?e.message:"وقع خطأ أثناء الحفظ"); }
+  finally { setSaving(false); }
+ }
+ const field:CSSProperties={width:"100%",marginTop:8,background:"#0b1320",border:"1px solid #26364b",borderRadius:10,color:"#edf3fb",padding:"12px 13px",fontSize:14};
+ const label:React.CSSProperties={display:"block",fontSize:13,color:"#b8c4d6",marginTop:14};
+ const card:React.CSSProperties={background:"#101a29",border:"1px solid #26364b",borderRadius:16,padding:18,minWidth:0};
+ const providerOption=(name:ProviderName,title:string)=><option value={name} disabled={!configured.has(name)}>{title}{configured.has(name)?"":" — المفتاح غير مهيأ"}</option>;
+ return <main className="main" style={{maxWidth:1180}}>
+  <div className="mobile-head"><Link href="/" className="brand" style={{textDecoration:"none"}}>Frame<span>Pilot</span></Link><span className="pill">AI CONTROL</span></div>
+  <header className="top"><div><div className="eyebrow">FRAMEPILOT / SETTINGS</div><h1 className="h1">مركز الذكاء الاصطناعي</h1><p className="muted">اختار المزوّد لكل مهمة؛ التطبيق كيحدد الموديل المعتمد تلقائياً.</p></div><Link href="/" className="btn secondary" style={{textDecoration:"none"}}>العودة للرئيسية</Link></header>
+  <section className="stats">
+   <article className="card"><div className="muted">الخدمات المتاحة</div><div className="stat">{providers.length||"—"}</div></article>
+   <article className="card"><div className="muted">مفاتيح مهيأة</div><div className="stat">{loading?"…":providers.filter(p=>p.configured).length}</div></article>
+   <article className="card"><div className="muted">مهام قابلة للاختيار</div><div className="stat">3</div></article>
+   <article className="card"><div className="muted">إعدادات محفوظة</div><div className="stat">{loading?"…":"DB"}</div></article>
+  </section>
+  {error&&<div className="card" style={{marginTop:16,borderColor:"#874c58",color:"#ffb7c0"}}>{error}</div>}
+  {notice&&<div className="card" style={{marginTop:16,borderColor:"#28785d",color:"#8ce0bb"}}>{notice}</div>}
+  <section style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,300px),1fr))",gap:14,marginTop:18}}>
+   <article style={card}>
+    <div className="eyebrow">01 / TEXT GENERATION</div><h2 className="section-title">الكتابة والقصص</h2><p className="muted" style={{fontSize:13,lineHeight:1.8}}>المزوّد المستخدم في Central Brain لإنشاء القصص والسكريبتات.</p>
+    <label style={label}>المزوّد</label><select style={field} value={settings.textProvider} disabled={loading} onChange={e=>selectText(e.target.value as Settings["textProvider"])}>{providerOption("gemini","Google Gemini")}{providerOption("openai","OpenAI")}{providerOption("anthropic","Anthropic Claude")}</select>
+    <label style={label}>الموديل المعتمد (ثابت)</label><div style={{...field,opacity:0.85,cursor:"not-allowed"}} aria-readonly="true">{settings.textModel}</div>
+    <p className="muted" style={{fontSize:12,marginTop:12}}>المتاح: {(["gemini","openai","anthropic"] as ProviderName[]).filter(n=>configured.has(n)).map(n=>labels[n]).join("، ")||"لا يوجد مزوّد نصوص مهيأ"}.</p>
+   </article>
+   <article style={card}>
+    <div className="eyebrow">02 / IMAGE GENERATION</div><h2 className="section-title">توليد الصور</h2><p className="muted" style={{fontSize:13,lineHeight:1.8}}>اختار الخدمة اللي غادي تولّد صور الشخصيات والمشاهد.</p>
+    <label style={label}>المزوّد</label><select style={field} value={settings.imageProvider} disabled={loading} onChange={e=>selectImage(e.target.value as Settings["imageProvider"])}>{providerOption("pollinations","Pollinations AI")}{providerOption("gemini","Google Gemini Image")}</select>
+    <label style={label}>الموديل المعتمد (ثابت)</label><div style={{...field,opacity:0.85,cursor:"not-allowed"}} aria-readonly="true">{settings.imageModel}</div>
+    <p className="muted" style={{fontSize:12,marginTop:12}}>المفاتيح كتظل محفوظة فالسيرفر، والاختيار هنا كيتحفظ فقاعدة البيانات.</p>
+   </article>
+   <article style={card}>
+    <div className="eyebrow">03 / VOICE GENERATION</div><h2 className="section-title">تحويل النص إلى صوت</h2><p className="muted" style={{fontSize:13,lineHeight:1.8}}>إعدادات الصوت المستعملة فالفقرات وتجربة الأصوات.</p>
+    <label style={label}>المزوّد</label><select style={field} value={settings.audioProvider} disabled><option value="hakim">Hakim AI</option></select>
+    <label style={label}>الموديل المعتمد (ثابت)</label><div style={{...field,opacity:0.85,cursor:"not-allowed"}} aria-readonly="true">{settings.audioModel}</div>
+    <p className="muted" style={{fontSize:12,marginTop:12}}>حالياً Hakim هو المزوّد الصوتي المربوط فعلياً. بنية إضافة مزوّدات أخرى محفوظة للتوسعة.</p>
+   </article>
+  </section>
+  <section style={{...card,marginTop:16}}>
+   <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}><div><h2 className="section-title">حالة المزوّدات</h2><p className="muted" style={{fontSize:12}}>المفتاح المهيأ يعني أنه موجود فالسيرفر، وليس اختباراً حياً للـ API.</p></div><button className="btn secondary" onClick={()=>void load()} disabled={loading}>تحديث الحالة</button></div>
+   <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:10,marginTop:14}}>
+    {providers.map(p=><div key={p.name} style={{background:"#0b1320",border:"1px solid #26364b",borderRadius:12,padding:13}}><div style={{display:"flex",justifyContent:"space-between",gap:8}}><strong style={{fontSize:13}}>{labels[p.name]}</strong><span style={{fontSize:11,color:p.configured?"#78dfb7":"#ffc17d"}}>{p.configured?"مهيأ":"غير مهيأ"}</span></div><div className="muted" style={{fontSize:11,marginTop:8}}>{p.envKey}</div><div style={{fontSize:12,marginTop:5}}>{p.model}</div></div>)}
+   </div>
+  </section>
+  <div style={{display:"flex",justifyContent:"flex-start",marginTop:18}}><button className="btn primary" onClick={()=>void save()} disabled={loading||saving}>{saving?"جاري الحفظ…":"حفظ اختيارات المزوّدات"}</button></div>
+  <p className="muted" style={{fontSize:12,lineHeight:1.8,marginTop:12}}>مهم: هاد الصفحة كتبدّل المزوّد والموديل بين الخدمات اللي مفاتيحها مهيأة مسبقاً. إضافة أو تغيير مفاتيح API نفسها ما زالت كتدار من إعدادات الخادم؛ المفاتيح ما كتتعرضش فالمتصفح.</p>
+ </main>
+}

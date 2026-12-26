@@ -109,3 +109,15 @@ model ImageAsset {
   @@index([sceneId, createdAt])
   @@index([characterId, createdAt])
 }
+
+
+model AISettings {
+  id            String   @id @default("global")
+  textProvider  String   @default("gemini")
+  textModel     String   @default("gemini-2.5-flash")
+  imageProvider String   @default("pollinations")
+  imageModel    String   @default("flux")
+  audioProvider String   @default("hakim")
+  audioModel    String   @default("hakim-fast-v1")
+  updatedAt     DateTime @updatedAt
+}
