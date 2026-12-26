@@ -11,6 +11,7 @@ type Script = { id: string; title: string; paragraphs: Paragraph[] };
 type Project = { id: string; title: string; scenes: Scene[] };
 type Clip = { sceneId: string; imageId: string; paragraphIds: string[]; duration: number; showCaption: boolean };
 type DecodedAudio = { paragraphId: string; buffer: AudioBuffer };
+type FFmpegInstance = import("@ffmpeg/ffmpeg").FFmpeg;
 
 async function readJson(url: string) {
   const response = await fetch(url, { cache: "no-store" });
@@ -45,6 +46,7 @@ export default function VideoEditorPage() {
   const [fps, setFps] = useState<24 | 30>(30);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const cancelRef = useRef(false);
+  const ffmpegRef = useRef<FFmpegInstance | null>(null);
 
   const paragraphs = useMemo(() => scripts.flatMap(script => script.paragraphs || []).sort((a,b)=>a.order-b.order), [scripts]);
   const totalDuration = useMemo(() => clips.reduce((sum, clip) => sum + clip.duration, 0), [clips]);
@@ -197,6 +199,53 @@ export default function VideoEditorPage() {
     }
   }
 
+  async function convertAndDownloadMp4(webmBlob: Blob, fileName: string) {
+    setStatus("المونتاج واجد. كنحمّلو محرك FFmpeg باش نحوّلوه إلى MP4...");
+    const { FFmpeg } = await import("@ffmpeg/ffmpeg");
+    const { fetchFile, toBlobURL } = await import("@ffmpeg/util");
+    let ffmpeg = ffmpegRef.current;
+    if (!ffmpeg?.loaded) {
+      ffmpeg = new FFmpeg();
+      ffmpeg.on("log", ({ message }) => {
+        if (message) setStatus("تحويل MP4: " + message.slice(-110));
+      });
+      ffmpeg.on("progress", ({ progress }) => {
+        setStatus("FFmpeg كينتج MP4... " + Math.round(Math.max(0, Math.min(1, progress)) * 100) + "%");
+      });
+      const base = "https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd";
+      const coreURL = await toBlobURL(base + "/ffmpeg-core.js", "text/javascript");
+      const wasmURL = await toBlobURL(base + "/ffmpeg-core.wasm", "application/wasm");
+      await ffmpeg.load({ coreURL, wasmURL });
+      ffmpegRef.current = ffmpeg;
+    }
+    const inputName = "framepilot-render-input.webm";
+    const outputName = "framepilot-final-output.mp4";
+    try {
+      await ffmpeg.writeFile(inputName, await fetchFile(webmBlob));
+      setStatus("FFmpeg كيوحّد الترميز وكيحوّل الفيديو إلى MP4...");
+      await ffmpeg.exec([
+        "-i", inputName,
+        "-map", "0:v:0", "-map", "0:a?",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
+        "-c:a", "aac", "-b:a", "160k",
+        "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+        outputName
+      ]);
+      const output = await ffmpeg.readFile(outputName);
+      const mp4Blob = new Blob([output as Uint8Array<ArrayBuffer>], { type: "video/mp4" });
+      const url = URL.createObjectURL(mp4Blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = fileName;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 120000);
+      setStatus("اكتمل الإنتاج: MP4 جاهز للتحميل.");
+    } finally {
+      try { await ffmpeg.deleteFile(inputName); } catch {}
+      try { await ffmpeg.deleteFile(outputName); } catch {}
+    }
+  }
+
   async function exportVideo() {
     if (rendering || !clips.length || !project) return;
     if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) {
@@ -304,13 +353,8 @@ export default function VideoEditorPage() {
         await new Promise<void>(resolve=>window.setTimeout(resolve,250));
         recorder.stop();
         const blob=await stopped;
-        const url=URL.createObjectURL(blob);
-        const anchor=document.createElement("a");
-        anchor.href=url;
-        anchor.download=safeName(project.title)+".webm";
-        anchor.click();
-        window.setTimeout(()=>URL.revokeObjectURL(url),60000);
-        setStatus("اكتمل المونتاج التلقائي: "+clips.length+" مشهد، "+Math.ceil(totalSeconds)+" ثانية، "+quality+"p، WebM مع الصوت. صيغة MP4 ما زالت مرحلة التحويل التالية.");
+        await convertAndDownloadMp4(blob, safeName(project.title)+".mp4");
+        setStatus("اكتمل المونتاج التلقائي: "+clips.length+" مشهد، "+Math.ceil(totalSeconds)+" ثانية، "+quality+"p، MP4 مع الصوت.");
       } else {
         const mimeTypes=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"];
         const mimeType=mimeTypes.find(type=>MediaRecorder.isTypeSupported(type));
@@ -343,13 +387,8 @@ export default function VideoEditorPage() {
         if(cancelRef.current)throw new Error("توقف التصدير بطلبك.");
         recorder.stop();
         const blob=await stopped;
-        const url=URL.createObjectURL(blob);
-        const anchor=document.createElement("a");
-        anchor.href=url;
-        anchor.download=safeName(project.title)+".webm";
-        anchor.click();
-        window.setTimeout(()=>URL.revokeObjectURL(url),60000);
-        setStatus("اكتمل تصدير الفيديو، لكن ما كاين حتى تسجيل صوتي مربوط بالمشاهد. الصيغة WebM.");
+        await convertAndDownloadMp4(blob, safeName(project.title)+".mp4");
+        setStatus("اكتمل تصدير الفيديو بصيغة MP4. ملاحظة: ما كاين حتى تسجيل صوتي مربوط بالمشاهد.");
       }
     } catch(e) {
       setError(e instanceof Error?e.message:"تعذر تصدير الفيديو");
@@ -419,9 +458,9 @@ export default function VideoEditorPage() {
         </div>}
       </section>
       <section className="card" style={{marginTop:16}}>
-        <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",justifyContent:"space-between"}}><div><b>إنتاج الفيديو</b><p className="muted" style={{fontSize:13,margin:"5px 0"}}>تصدير محلي مجاني بلا API. كيستعمل الصوت المسجل لكل فقرة، مع حركة سينمائية خفيفة وانتقالات Fade.</p></div><div style={{display:"flex",gap:8}}><button className="btn secondary" disabled={!rendering} onClick={()=>{cancelRef.current=true;setStatus("كنوقفو التصدير…");}}>إيقاف</button><button className="btn" disabled={rendering||!clips.length} onClick={()=>void exportVideo()}>{rendering?"جاري الإنتاج…":"إنتاج الفيديو"}</button></div></div>
+        <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",justifyContent:"space-between"}}><div><b>إنتاج الفيديو</b><p className="muted" style={{fontSize:13,margin:"5px 0"}}>تركيب المشاهد والصور والتسجيلات ثم تحويل الناتج تلقائياً إلى MP4 بواسطة FFmpeg داخل المتصفح، بلا API.</p></div><div style={{display:"flex",gap:8}}><button className="btn secondary" disabled={!rendering} onClick={()=>{cancelRef.current=true;setStatus("كنوقفو التصدير…");}}>إيقاف</button><button className="btn" disabled={rendering||!clips.length} onClick={()=>void exportVideo()}>{rendering?"جاري الإنتاج…":"إنتاج الفيديو"}</button></div></div>
         {status&&<p role="status" style={{color:"#b8f4df",lineHeight:1.7}}>{status}</p>}{error&&<p role="alert" style={{color:"#ffaaaa",lineHeight:1.7}}>{error}</p>}
-        <p className="muted" style={{fontSize:11,lineHeight:1.7}}>ملاحظة تقنية: هاد النسخة كتخرج WebM من المتصفح. تصدير MP4 المباشر ومحرك FFmpeg مع Queue دائمة فالسيرفر باقي مرحلة مستقلة، وما كنعتابروش MP4 متوفر حتى نركبوه ونختبروه.</p>
+        <p className="muted" style={{fontSize:11,lineHeight:1.7}}>ملاحظة: تركيب المشاهد والتحويل إلى MP4 كيدوزو داخل المتصفح وكيحتاجو ذاكرة الجهاز. محرك FFmpeg هنا محلي ومحدود بالمقاطع القصيرة؛ Queue دائمة ورندر السيرفر للفيديوهات الطويلة باقي مرحلة لاحقة.</p>
       </section>
     </>}
     <canvas ref={canvasRef} style={{display:"none"}}/>
