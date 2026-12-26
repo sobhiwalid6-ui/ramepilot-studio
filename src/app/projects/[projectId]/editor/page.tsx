@@ -87,7 +87,7 @@ export default function VideoEditorPage() {
   useEffect(() => { void load(); }, [load]);
 
   const autoAssemble = useCallback(async () => {
-    if (!project) return;
+    if (!project) return null;
     setAutoBuilding(true);
     setError("");
     setStatus("كنرتبو المشاهد ونربطو الصور والتسجيلات تلقائياً…");
@@ -128,8 +128,10 @@ export default function VideoEditorPage() {
       const missing = next.filter(clip=>!clip.imageId).length;
       const noAudio = next.reduce((sum,clip)=>sum+clip.paragraphIds.filter(id=>!paragraphs.find(p=>p.id===id)?.audioUrl).length,0);
       setStatus("وجدنا ترتيب تلقائي لـ "+next.length+" مشهد. "+(missing ? missing+" مشهد خاصو صورة. " : "الصور مربوطة. ")+(noAudio ? noAudio+" فقرة مازال ما عندهاش تسجيل صوتي." : "التسجيلات المتوفرة مربوطة."));
+      return next;
     } catch (e) {
       setError(e instanceof Error ? e.message : "تعذر تجهيز المونتاج التلقائي");
+      return null;
     } finally {
       setAutoBuilding(false);
     }
@@ -246,13 +248,14 @@ export default function VideoEditorPage() {
     }
   }
 
-  async function exportVideo() {
-    if (rendering || !clips.length || !project) return;
+  async function exportVideo(clipsToExport: Clip[] = renderClips) {
+    const renderClips = clipsToExport;
+    if (rendering || !renderClips.length || !project) return;
     if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) {
       setError("المتصفح ما كيدعمش تسجيل الفيديو. استعمل Chrome أو Edge حديث على الحاسوب.");
       return;
     }
-    const missingImages = clips.filter(clip => !clip.imageId || !images.some(image => image.id === clip.imageId));
+    const missingImages = renderClips.filter(clip => !clip.imageId || !images.some(image => image.id === clip.imageId));
     if (missingImages.length) {
       setError("المونتاج التلقائي لقى مشاهد بلا صور. ولد أو اختار صورة لكل مشهد.");
       return;
@@ -273,7 +276,7 @@ export default function VideoEditorPage() {
       canvas.height = height;
       const ctx = canvas.getContext("2d", { alpha: false });
       if (!ctx) throw new Error("تعذر تجهيز مساحة الفيديو.");
-      for (const clip of clips) {
+      for (const clip of renderClips) {
         const asset = images.find(image=>image.id===clip.imageId)!;
         const image = new Image();
         image.src = asset.dataUrl;
@@ -281,7 +284,7 @@ export default function VideoEditorPage() {
         imageCache.set(clip.sceneId,image);
       }
       const audioBuffers = new Map<string, AudioBuffer>();
-      const audioParagraphs = clips.flatMap(clip=>clip.paragraphIds.map(id=>paragraphs.find(p=>p.id===id)).filter((p): p is Paragraph=>!!p?.audioUrl));
+      const audioParagraphs = renderClips.flatMap(clip=>clip.paragraphIds.map(id=>paragraphs.find(p=>p.id===id)).filter((p): p is Paragraph=>!!p?.audioUrl));
       if (audioParagraphs.length) {
         audioContext = new AudioContext();
         for (let i=0;i<audioParagraphs.length;i++) {
@@ -295,11 +298,11 @@ export default function VideoEditorPage() {
         }
       }
       const durationByScene = new Map<string,number>();
-      for(const clip of clips) {
+      for(const clip of renderClips) {
         const audioDuration=clip.paragraphIds.reduce((sum,id)=>sum+(audioBuffers.get(id)?.duration||0),0);
         durationByScene.set(clip.sceneId,Math.max(clip.duration,audioDuration||clip.duration));
       }
-      const totalSeconds=clips.reduce((sum,clip)=>sum+(durationByScene.get(clip.sceneId)||clip.duration),0);
+      const totalSeconds=renderClips.reduce((sum,clip)=>sum+(durationByScene.get(clip.sceneId)||clip.duration),0);
       canvasStream=canvas.captureStream(fps);
       const tracks:MediaStreamTrack[]=[...canvasStream.getVideoTracks()];
       if(audioContext) {
@@ -316,9 +319,9 @@ export default function VideoEditorPage() {
         });
         recorder.start(1000);
         let globalOffset=0;
-        for(let i=0;i<clips.length;i++) {
+        for(let i=0;i<renderClips.length;i++) {
           if(cancelRef.current) throw new Error("توقف التصدير بطلبك.");
-          const clip=clips[i];
+          const clip=renderClips[i];
           const scene=project.scenes.find(item=>item.id===clip.sceneId);
           const image=imageCache.get(clip.sceneId)||null;
           const duration=durationByScene.get(clip.sceneId)||clip.duration;
@@ -332,7 +335,7 @@ export default function VideoEditorPage() {
             source.start(audioOffset);
             audioOffset+=buffer.duration;
           }
-          setStatus("كنركبو المشهد "+(i+1)+" من "+clips.length+" · "+Math.round((globalOffset/Math.max(totalSeconds,1))*100)+"%");
+          setStatus("كنركبو المشهد "+(i+1)+" من "+renderClips.length+" · "+Math.round((globalOffset/Math.max(totalSeconds,1))*100)+"%");
           const start=performance.now();
           await new Promise<void>(resolve=>{
             const frame=()=>{
@@ -354,7 +357,7 @@ export default function VideoEditorPage() {
         recorder.stop();
         const blob=await stopped;
         await convertAndDownloadMp4(blob, safeName(project.title)+".mp4");
-        setStatus("اكتمل المونتاج التلقائي: "+clips.length+" مشهد، "+Math.ceil(totalSeconds)+" ثانية، "+quality+"p، MP4 مع الصوت.");
+        setStatus("اكتمل المونتاج التلقائي: "+renderClips.length+" مشهد، "+Math.ceil(totalSeconds)+" ثانية، "+quality+"p، MP4 مع الصوت.");
       } else {
         const mimeTypes=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"];
         const mimeType=mimeTypes.find(type=>MediaRecorder.isTypeSupported(type));
@@ -366,13 +369,13 @@ export default function VideoEditorPage() {
           recorder!.onerror=()=>reject(new Error("وقع خطأ أثناء تسجيل الفيديو."));
         });
         recorder.start(1000);
-        for(let i=0;i<clips.length;i++) {
+        for(let i=0;i<renderClips.length;i++) {
           if(cancelRef.current) throw new Error("توقف التصدير بطلبك.");
-          const clip=clips[i];
+          const clip=renderClips[i];
           const scene=project.scenes.find(item=>item.id===clip.sceneId);
           const image=imageCache.get(clip.sceneId)||null;
           const duration=clip.duration;
-          setStatus("كنركبو المشهد "+(i+1)+" من "+clips.length+"…");
+          setStatus("كنركبو المشهد "+(i+1)+" من "+renderClips.length+"…");
           const start=performance.now();
           await new Promise<void>(resolve=>{
             const frame=()=>{
@@ -401,11 +404,19 @@ export default function VideoEditorPage() {
     }
   }
 
+  async function runAutomaticProduction() {
+    if (rendering || autoBuilding) return;
+    setError("");
+    setStatus("كنجهزو المشروع تلقائياً قبل إنتاج MP4...");
+    const assembled = await autoAssemble();
+    if (assembled?.length) await exportVideo(assembled);
+  }
+
   return <main className="main" style={{maxWidth:1500,margin:"0 auto",minHeight:"100vh"}}>
     <div className="mobile-head"><div className="brand">Frame<span>Pilot</span></div><span className="pill">Video Studio</span></div>
     <header className="top">
       <div><div className="eyebrow">FRAMEPILOT / AUTOMATIC VIDEO STUDIO</div><h1 className="h1">استوديو المونتاج التلقائي</h1><p className="muted">{project?.title||"من السكريبت إلى فيديو جاهز"}</p></div>
-      <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><Link className="btn secondary" href={"/projects/"+projectId}>رجوع للمشروع</Link><Link className="btn secondary" href={"/projects/"+projectId+"/media"}>استيراد الصور والصوت والموسيقى</Link><Link className="btn secondary" href={"/projects/"+projectId+"/merge"}>FFmpeg Mini · دمج المقاطع</Link><button className="btn" disabled={rendering||loading||!clips.length} onClick={()=>void exportVideo()}>{rendering?"جاري التصدير…" :"إنتاج MP4 تلقائياً"}</button></div>
+      <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><Link className="btn secondary" href={"/projects/"+projectId}>رجوع للمشروع</Link><Link className="btn secondary" href={"/projects/"+projectId+"/media"}>استيراد الصور والصوت والموسيقى</Link><Link className="btn secondary" href={"/projects/"+projectId+"/merge"}>FFmpeg Mini · دمج المقاطع</Link><button className="btn" disabled={rendering||autoBuilding||loading||!project?.scenes.length} onClick={()=>void runAutomaticProduction()}>{autoBuilding?"كنجهزو المشاهد…":rendering?"كننتجو MP4…":"إنتاج تلقائي كامل"}</button></div>
     </header>
     {loading?<section className="card">كنحمّلو المشروع والوسائط…</section>:error&&!project?<section className="card" role="alert" style={{color:"#ffaaaa"}}>{error}</section>:<>
       <section className="card" style={{marginBottom:16}}>
