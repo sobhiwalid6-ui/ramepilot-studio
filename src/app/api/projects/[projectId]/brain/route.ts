@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { getAISettings } from "@/lib/ai/settings";
 
 type Context = { params: Promise<{ projectId: string }> };
 
@@ -64,12 +65,14 @@ export async function POST(req: Request, { params }: Context) {
 
     const project = await prisma.project.findUnique({ where: { id: projectId } });
     if (!project) return NextResponse.json({ error: "المشروع غير موجود" }, { status: 404 });
-    const provider = (process.env.AI_PROVIDER || (process.env.GEMINI_API_KEY ? "gemini" : "openai")).toLowerCase();
+    const aiSettings = await getAISettings();
+    const provider = aiSettings.textProvider;
     const isGemini = provider === "gemini";
-    const apiKey = isGemini ? process.env.GEMINI_API_KEY : process.env.OPENAI_API_KEY;
+    const isAnthropic = provider === "anthropic";
+    const apiKey = isGemini ? process.env.GEMINI_API_KEY : isAnthropic ? process.env.ANTHROPIC_API_KEY : process.env.OPENAI_API_KEY;
     if (!apiKey) {
-      const keyName = isGemini ? "GEMINI_API_KEY" : "OPENAI_API_KEY";
-      return NextResponse.json({ error: "خاصك تزيد " + keyName + " فـ Vercel Environment Variables ومن بعد تعاود Deploy." }, { status: 503 });
+      const keyName = isGemini ? "GEMINI_API_KEY" : isAnthropic ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY";
+      return NextResponse.json({ error: "خاصك تهيّأ " + keyName + " فإعدادات الخادم قبل اختيار هاد المزوّد." }, { status: 503 });
     }
 
     const system = [
@@ -95,9 +98,7 @@ export async function POST(req: Request, { params }: Context) {
       "Create a complete story package: full script, synopsis, character visual bible, scene breakdown, paragraphs with speaker attribution, visual prompts, and no per-character voice profiles. All spoken content uses the single shared project narrator voice."
     ].join("\n\n");
 
-    const model = isGemini
-      ? (process.env.GEMINI_MODEL || "gemini-2.5-flash")
-      : (process.env.OPENAI_MODEL || "gpt-4.1-mini");
+    const model = aiSettings.textModel;
     const inputRate = Number(process.env.AI_INPUT_USD_PER_1M ?? process.env.OPENAI_INPUT_USD_PER_1M ?? (model.includes("gpt-4.1-mini") ? "0.40" : "0"));
     const outputRate = Number(process.env.AI_OUTPUT_USD_PER_1M ?? process.env.OPENAI_OUTPUT_USD_PER_1M ?? (model.includes("gpt-4.1-mini") ? "1.60" : "0"));
     const priorUsage = await prisma.aiUsage.aggregate({ where: { projectId }, _sum: { estimatedCostUsd: true } });
@@ -108,7 +109,9 @@ export async function POST(req: Request, { params }: Context) {
 
     const endpoint = isGemini
       ? "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent"
-      : "https://api.openai.com/v1/responses";
+      : isAnthropic
+        ? "https://api.anthropic.com/v1/messages"
+        : "https://api.openai.com/v1/responses";
     const geminiResponseSchema = {
       type: "OBJECT",
       properties: {
@@ -139,24 +142,16 @@ export async function POST(req: Request, { params }: Context) {
       ? {
           systemInstruction: { parts: [{ text: system }] },
           contents: [{ role: "user", parts: [{ text: user }] }],
-          generationConfig: {
-            responseMimeType: "application/json",
-            responseSchema: geminiResponseSchema,
-            maxOutputTokens: 16000
-          }
+          generationConfig: { responseMimeType: "application/json", responseSchema: geminiResponseSchema, maxOutputTokens: 16000 }
         }
-      : {
-          model,
-          input: [{ role: "system", content: system }, { role: "user", content: user }],
-          text: { format: outputFormat },
-          max_output_tokens: 16000,
-          store: false
-        };
+      : isAnthropic
+        ? { model, system: system + " Return only valid JSON matching the requested story blueprint schema.", messages: [{ role: "user", content: user }], max_tokens: 16000 }
+        : { model, input: [{ role: "system", content: system }, { role: "user", content: user }], text: { format: outputFormat }, max_output_tokens: 16000, store: false };
     const response = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        ...(isGemini ? { "x-goog-api-key": apiKey } : { Authorization: "Bearer " + apiKey })
+        ...(isGemini ? { "x-goog-api-key": apiKey } : isAnthropic ? { "x-api-key": apiKey, "anthropic-version": "2023-06-01" } : { Authorization: "Bearer " + apiKey })
       },
       body: JSON.stringify(requestBody),
     });
@@ -165,7 +160,8 @@ export async function POST(req: Request, { params }: Context) {
       output?: Array<{ content?: Array<{ type?: string; text?: string }> }>;
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
       usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number };
-      usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number };
+      usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number; input_tokens_anthropic?: number }; 
+      content?: Array<{ type?: string; text?: string }>;
       error?: { message?: string } | string;
     };
     const payload: UnifiedApiPayload = await response.json();
@@ -184,7 +180,9 @@ export async function POST(req: Request, { params }: Context) {
     }
     const outputText = isGemini
       ? payload.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("")
-      : payload.output?.flatMap((item) => item.content ?? []).find((item) => item.type === "output_text")?.text;
+      : isAnthropic
+        ? payload.content?.find((item) => item.type === "text")?.text
+        : payload.output?.flatMap((item) => item.content ?? []).find((item) => item.type === "output_text")?.text;
     if (!outputText) return NextResponse.json({ error: "الذكاء الاصطناعي ما رجعش نتيجة مكتملة. جرّب طلب أقصر." }, { status: 502 });
     const parsed = resultSchema.parse(JSON.parse(outputText));
 
