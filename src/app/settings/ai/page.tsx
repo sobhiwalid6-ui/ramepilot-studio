@@ -47,7 +47,7 @@ export default function AISettingsPage() {
  const providerOption=(name:ProviderName,title:string)=><option value={name} disabled={!configured.has(name)}>{title}{configured.has(name)?"":" — المفتاح غير مهيأ"}</option>;
  return <main className="main" style={{maxWidth:1180}}>
   <div className="mobile-head"><Link href="/" className="brand" style={{textDecoration:"none"}}>Frame<span>Pilot</span></Link><span className="pill">AI CONTROL</span></div>
-  <header className="top"><div><div className="eyebrow">FRAMEPILOT / SETTINGS</div><h1 className="h1">مركز الذكاء الاصطناعي</h1><p className="muted">اختار المزوّد والموديل لكل مهمة مباشرة من التطبيق.</p></div><Link href="/" className="btn secondary" style={{textDecoration:"none"}}>العودة للرئيسية</Link></header>
+  <header className="top"><div><div className="eyebrow">FRAMEPILOT / SETTINGS</div><h1 className="h1">مركز الذكاء الاصطناعي</h1><p className="muted">اختار المزوّد لكل مهمة؛ التطبيق كيحدد الموديل المعتمد تلقائياً.</p></div><Link href="/" className="btn secondary" style={{textDecoration:"none"}}>العودة للرئيسية</Link></header>
   <section className="stats">
    <article className="card"><div className="muted">الخدمات المتاحة</div><div className="stat">{providers.length||"—"}</div></article>
    <article className="card"><div className="muted">مفاتيح مهيأة</div><div className="stat">{loading?"…":providers.filter(p=>p.configured).length}</div></article>
@@ -60,19 +60,19 @@ export default function AISettingsPage() {
    <article style={card}>
     <div className="eyebrow">01 / TEXT GENERATION</div><h2 className="section-title">الكتابة والقصص</h2><p className="muted" style={{fontSize:13,lineHeight:1.8}}>المزوّد المستخدم في Central Brain لإنشاء القصص والسكريبتات.</p>
     <label style={label}>المزوّد</label><select style={field} value={settings.textProvider} disabled={loading} onChange={e=>selectText(e.target.value as Settings["textProvider"])}>{providerOption("gemini","Google Gemini")}{providerOption("openai","OpenAI")}{providerOption("anthropic","Anthropic Claude")}</select>
-    <label style={label}>اسم الموديل</label><input style={field} value={settings.textModel} onChange={e=>change("textModel",e.target.value)} placeholder="اسم الموديل"/>
+    <label style={label}>الموديل المعتمد (ثابت)</label><div style={{...field,opacity:0.85,cursor:"not-allowed"}} aria-readonly="true">{settings.textModel}</div>
     <p className="muted" style={{fontSize:12,marginTop:12}}>المتاح: {(["gemini","openai","anthropic"] as ProviderName[]).filter(n=>configured.has(n)).map(n=>labels[n]).join("، ")||"لا يوجد مزوّد نصوص مهيأ"}.</p>
    </article>
    <article style={card}>
     <div className="eyebrow">02 / IMAGE GENERATION</div><h2 className="section-title">توليد الصور</h2><p className="muted" style={{fontSize:13,lineHeight:1.8}}>اختار الخدمة اللي غادي تولّد صور الشخصيات والمشاهد.</p>
     <label style={label}>المزوّد</label><select style={field} value={settings.imageProvider} disabled={loading} onChange={e=>selectImage(e.target.value as Settings["imageProvider"])}>{providerOption("pollinations","Pollinations AI")}{providerOption("gemini","Google Gemini Image")}</select>
-    <label style={label}>اسم الموديل</label><input style={field} value={settings.imageModel} onChange={e=>change("imageModel",e.target.value)} placeholder="flux"/>
+    <label style={label}>الموديل المعتمد (ثابت)</label><div style={{...field,opacity:0.85,cursor:"not-allowed"}} aria-readonly="true">{settings.imageModel}</div>
     <p className="muted" style={{fontSize:12,marginTop:12}}>المفاتيح كتظل محفوظة فالسيرفر، والاختيار هنا كيتحفظ فقاعدة البيانات.</p>
    </article>
    <article style={card}>
     <div className="eyebrow">03 / VOICE GENERATION</div><h2 className="section-title">تحويل النص إلى صوت</h2><p className="muted" style={{fontSize:13,lineHeight:1.8}}>إعدادات الصوت المستعملة فالفقرات وتجربة الأصوات.</p>
     <label style={label}>المزوّد</label><select style={field} value={settings.audioProvider} disabled><option value="hakim">Hakim AI</option></select>
-    <label style={label}>اسم الموديل</label><input style={field} value={settings.audioModel} onChange={e=>change("audioModel",e.target.value)} placeholder="hakim-fast-v1"/>
+    <label style={label}>الموديل المعتمد (ثابت)</label><div style={{...field,opacity:0.85,cursor:"not-allowed"}} aria-readonly="true">{settings.audioModel}</div>
     <p className="muted" style={{fontSize:12,marginTop:12}}>حالياً Hakim هو المزوّد الصوتي المربوط فعلياً. بنية إضافة مزوّدات أخرى محفوظة للتوسعة.</p>
    </article>
   </section>
