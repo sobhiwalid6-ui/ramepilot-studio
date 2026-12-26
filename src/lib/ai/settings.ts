@@ -13,14 +13,24 @@ export type ResolvedAISettings = {
   audioModel: string;
 };
 
+const fixedModels = {
+  text: { gemini: "gemini-2.5-flash", openai: "gpt-4.1-mini", anthropic: "claude-3-5-sonnet-latest" },
+  image: { pollinations: "flux", gemini: "gemini-2.5-flash-image" },
+  audio: { hakim: "hakim-fast-v1" },
+} as const;
+
 export async function getAISettings(): Promise<ResolvedAISettings> {
   const saved = await prisma.aISettings.findUnique({ where: { id: "global" } });
+  const textProvider = (saved?.textProvider || process.env.AI_PROVIDER || "gemini") as TextProvider;
+  const imageProvider = (saved?.imageProvider || process.env.IMAGE_PROVIDER || "pollinations") as ImageProvider;
+  const audioProvider: AudioProvider = "hakim";
+
   return {
-    textProvider: (saved?.textProvider || process.env.AI_PROVIDER || "gemini") as TextProvider,
-    textModel: saved?.textModel || (process.env.AI_PROVIDER === "openai" ? process.env.OPENAI_MODEL : process.env.AI_PROVIDER === "anthropic" ? process.env.ANTHROPIC_MODEL : process.env.GEMINI_MODEL) || (process.env.AI_PROVIDER === "openai" ? "gpt-4.1-mini" : process.env.AI_PROVIDER === "anthropic" ? "claude-3-5-sonnet-latest" : "gemini-2.5-flash"),
-    imageProvider: (saved?.imageProvider || process.env.IMAGE_PROVIDER || "pollinations") as ImageProvider,
-    imageModel: saved?.imageModel || (process.env.IMAGE_PROVIDER === "gemini" ? process.env.GEMINI_IMAGE_MODEL : process.env.POLLINATIONS_IMAGE_MODEL) || (process.env.IMAGE_PROVIDER === "gemini" ? "gemini-2.5-flash-image" : "flux"),
-    audioProvider: (saved?.audioProvider || "hakim") as AudioProvider,
-    audioModel: saved?.audioModel || process.env.HAKIM_TTS_MODEL || "hakim-fast-v1",
+    textProvider,
+    textModel: fixedModels.text[textProvider],
+    imageProvider,
+    imageModel: fixedModels.image[imageProvider],
+    audioProvider,
+    audioModel: fixedModels.audio[audioProvider],
   };
 }
