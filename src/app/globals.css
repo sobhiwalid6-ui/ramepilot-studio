@@ -137,3 +137,59 @@ body{background:#0b1014;color:var(--fp-ink);font-family:Inter,"Noto Sans Arabic"
 }
 @media(max-width:380px){.fp-workflow-stage-head{min-height:0}}
 @media(prefers-reduced-motion:reduce){.fp-workflow-link-icon{transition:none}}
+
+
+/* FUTURE COMMAND DECK — immersive production workspace navigation */
+.fp-command-deck{--cmd-violet:#9a8cff;--cmd-cyan:#55e5e0;position:relative;isolation:isolate;overflow:hidden;margin:22px 0 28px;padding:clamp(17px,2.3vw,28px);border:1px solid #34405f;border-radius:20px;background:radial-gradient(ellipse at 50% -18%,#6355d52b,transparent 52%),radial-gradient(ellipse at 100% 80%,#25c9ce10,transparent 42%),linear-gradient(145deg,#101a2b 0%,#0a111e 58%,#11152a 100%);box-shadow:0 22px 70px #0005,inset 0 1px #ffffff0b}
+.fp-command-deck:before{content:"";position:absolute;inset:0;z-index:-1;opacity:.2;pointer-events:none;background-image:linear-gradient(#8b9cc00b 1px,transparent 1px),linear-gradient(90deg,#8b9cc00b 1px,transparent 1px);background-size:34px 34px;mask-image:linear-gradient(to bottom,#000,transparent 88%)}
+.fp-command-deck-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:22px}
+.fp-command-kicker{display:flex;align-items:center;gap:8px;color:#a69cff;font-size:9px;font-weight:700;letter-spacing:.16em}
+.fp-command-live-dot,.fp-command-footer-pulse{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#59e6d4;box-shadow:0 0 12px #59e6d4}
+.fp-command-deck-head h2{margin:9px 0 4px;color:#f3f4ff;font-size:clamp(19px,2vw,25px);letter-spacing:-.04em}
+.fp-command-deck-head p{margin:0;color:#8d9bb6;font-size:11px;line-height:1.8}
+.fp-command-status{display:flex;align-items:center;gap:8px;padding:8px 11px;border:1px solid #384568;border-radius:30px;background:#151d32;color:#c5c0ff;font-size:10px;white-space:nowrap}
+.fp-command-status i{width:6px;height:6px;border-radius:50%;background:#58e4cf;box-shadow:0 0 10px #58e4cf}
+.fp-command-flow{position:relative}
+.fp-command-grid{position:relative;z-index:1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.fp-command-module{position:relative;min-width:0;padding:1px;border:1px solid #2a3853;border-radius:15px;background:linear-gradient(155deg,#1b2940b8,#101827e8);transition:border-color .35s,background .35s,box-shadow .35s,transform .35s}
+.fp-command-module:hover{transform:translateY(-3px);border-color:#6860a7;box-shadow:0 12px 34px #0004}
+.fp-command-module.is-active{border-color:#8e80ed;background:linear-gradient(155deg,#302c58a8,#151e32);box-shadow:0 0 0 1px #9385ff30,0 0 35px #7567ed25,0 16px 40px #0005}
+.fp-command-module-trigger{display:flex;width:100%;min-height:202px;flex-direction:column;align-items:center;padding:13px 10px 10px;border:0;background:transparent;color:inherit;text-align:center;cursor:pointer}
+.fp-command-module-top{display:flex;width:100%;justify-content:space-between;align-items:center;color:#7686a5;font-size:8px;letter-spacing:.12em}
+.fp-command-index{display:grid;place-items:center;width:22px;height:22px;border:1px solid #34415f;border-radius:50%;color:#aab4ce;font-size:8px}
+.fp-command-reactor{position:relative;display:grid;place-items:center;width:72px;height:72px;margin:14px auto 10px}
+.fp-command-reactor:before{content:"";position:absolute;inset:8px;border:1px solid #7e74df35;border-radius:50%;box-shadow:0 0 22px #786ce622,inset 0 0 20px #786ce615}
+.fp-reactor-orbit{position:absolute;inset:0;border:1px solid #8c83ff58;border-radius:50%;transform:rotate(-28deg) scaleY(.42)}
+.fp-reactor-orbit.orbit-b{inset:7px;border-color:#55e5e05c;transform:rotate(58deg) scaleY(.45)}
+.fp-command-module.is-active .orbit-a{animation:fp-orbit-spin 7s linear infinite}
+.fp-command-module.is-active .orbit-b{animation:fp-orbit-spin 5s linear infinite reverse}
+.fp-command-module.is-active .fp-command-reactor:before{animation:fp-reactor-pulse 2.8s ease-in-out infinite}
+.fp-command-module:hover .fp-command-reactor{transform:scale(1.07)}
+.fp-command-reactor{transition:transform .35s}
+.fp-reactor-core{position:relative;z-index:1;display:grid;place-items:center;width:43px;height:43px;border:1px solid #a99fff77;border-radius:14px;background:linear-gradient(145deg,#9185ff,#5148a9);color:#fff;box-shadow:0 0 22px #8c7cff65, inset 0 1px #ffffff60;transform:rotate(-8deg)}
+.fp-reactor-core svg{filter:drop-shadow(0 0 5px #ffffff60);transform:rotate(8deg)}
+.fp-command-module-title{color:#f1f3ff;font-size:12px;font-weight:750;line-height:1.5}
+.fp-command-module-description{min-height:34px;margin-top:5px;color:#8e9bb4;font-size:9px;line-height:1.8}
+.fp-command-module-bottom{display:flex;width:100%;justify-content:space-between;align-items:center;gap:5px;margin-top:auto;padding-top:10px;color:#9aabc2;font-size:8px}
+.fp-command-open{display:flex;align-items:center;gap:3px;color:#b8adff;font-weight:700;white-space:nowrap}
+.fp-command-signal{margin-top:9px;color:#687a9c;font-size:7px;letter-spacing:.16em}
+.fp-command-module.is-active .fp-command-signal{color:#a89cff}
+.fp-command-subnav{display:flex;flex-direction:column;gap:5px;padding:0 9px 10px}
+.fp-command-tool{display:flex;align-items:center;gap:8px;min-height:32px;padding:6px 9px;border:1px solid transparent;border-radius:8px;background:#0b1320a8;color:#aab6cd;text-align:right;font-size:9px;cursor:pointer;transition:background .22s,border-color .22s,color .22s,transform .22s}
+.fp-command-tool:hover{border-color:#49517b;background:#1c2340;color:#f2efff;transform:translateX(-2px)}
+.fp-command-tool svg{flex:0 0 14px;color:#8e84e9}
+.fp-command-tool.is-selected{border-color:#8174df80;background:linear-gradient(100deg,#7466d82c,#39c9c31a);color:#f4f1ff;box-shadow:inset 0 0 18px #8276e510}
+.fp-command-tool.is-selected svg{color:#69e3dc;filter:drop-shadow(0 0 5px #5ce1d8)}
+.fp-command-rail{position:absolute;z-index:0;left:7%;right:7%;top:58px;display:flex;align-items:center;justify-content:space-between;pointer-events:none;opacity:.45}
+.fp-command-rail span{width:5px;height:5px;border-radius:50%;background:#69e5df;box-shadow:0 0 10px #69e5df}
+.fp-command-rail i{height:1px;flex:1;background:linear-gradient(90deg,transparent,#8278ed,transparent)}
+.fp-command-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;padding-top:13px;border-top:1px solid #293550;color:#91a0b9;font-size:9px}
+.fp-command-footer>div{display:flex;align-items:center;gap:8px}
+.fp-command-utility{display:flex;align-items:center;gap:8px;padding:8px 11px;border:1px solid #34415f;border-radius:9px;background:#121c2d;color:#b7c4dc;font-size:9px;cursor:pointer}
+.fp-command-utility:hover,.fp-command-utility.is-selected{border-color:#8174df;color:#e8e4ff;background:#242044}
+@keyframes fp-orbit-spin{to{transform:rotate(332deg) scaleY(.42)}}
+@keyframes fp-reactor-pulse{0%,100%{opacity:.55;transform:scale(.94)}50%{opacity:1;transform:scale(1.08)}}
+@media(max-width:1120px){.fp-command-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.fp-command-module:nth-child(4),.fp-command-module:nth-child(5){grid-column:span 1}.fp-command-rail{display:none}}
+@media(max-width:650px){.fp-command-deck{margin:15px 0 21px;padding:15px 12px;border-radius:15px}.fp-command-deck-head{margin-bottom:15px}.fp-command-deck-head p{max-width:230px}.fp-command-status{padding:7px 8px;font-size:8px}.fp-command-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.fp-command-module{border-radius:12px}.fp-command-module-trigger{min-height:184px;padding:10px 7px 8px}.fp-command-reactor{width:62px;height:62px;margin:12px auto 9px}.fp-reactor-core{width:38px;height:38px;border-radius:12px}.fp-command-module-title{font-size:11px}.fp-command-module-description{font-size:8px;min-height:31px}.fp-command-module-bottom{font-size:7px}.fp-command-signal{font-size:6px}.fp-command-subnav{padding:0 6px 7px}.fp-command-tool{min-height:32px;padding:6px 7px;font-size:8px;gap:6px}.fp-command-footer{align-items:flex-start;flex-direction:column}.fp-command-utility{width:100%;justify-content:center}}
+@media(max-width:370px){.fp-command-grid{grid-template-columns:1fr}.fp-command-module-trigger{min-height:165px}.fp-command-subnav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.fp-command-module,.fp-command-reactor,.fp-command-tool{transition:none}.fp-command-module.is-active .orbit-a,.fp-command-module.is-active .orbit-b,.fp-command-module.is-active .fp-command-reactor:before{animation:none}}
