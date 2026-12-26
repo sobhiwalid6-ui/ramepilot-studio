@@ -112,3 +112,28 @@ body{background:#0b1014;color:var(--fp-ink);font-family:Inter,"Noto Sans Arabic"
 @media(max-width:760px){.fp-workflow{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.fp-workflow-stage{padding:12px}.fp-workflow-stage-head{min-height:88px}.fp-workflow-utility{flex-wrap:wrap}}
 @media(max-width:380px){.fp-workflow{grid-template-columns:1fr}.fp-workflow-stage-head{min-height:0}}
 @media(prefers-reduced-motion:reduce){.fp-workflow-stage,.fp-workflow-link{transition:none}}
+
+
+/* Compact line-icon navigation for the project workspace. */
+.fp-workflow-stage-head{min-height:84px}
+.fp-workflow-stage-heading{display:flex;align-items:flex-start;gap:9px;min-width:0}
+.fp-workflow-stage-symbol{display:inline-flex;align-items:center;justify-content:center;flex:0 0 21px;width:21px;height:21px;margin-top:2px;color:#9b91ff}
+.fp-workflow-stage-copy{min-width:0}
+.fp-workflow-stage-title{margin:0 0 3px}
+.fp-workflow-stage-description{margin:0}
+.fp-workflow-stage-actions{gap:4px}
+.fp-workflow-link{display:flex;align-items:center;gap:9px;min-height:37px;padding:7px 9px;text-align:right}
+.fp-workflow-link-icon{flex:0 0 16px;color:#8290aa;transition:color .16s ease}
+.fp-workflow-link:hover .fp-workflow-link-icon{color:#c2baff}
+.fp-workflow-link.active .fp-workflow-link-icon{color:#a99dff}
+.fp-workflow-utility-link{display:inline-flex;align-items:center;gap:8px;min-height:35px;padding:7px 10px}
+.fp-workflow-utility-link svg{color:#929bb5;flex:0 0 16px}
+.fp-workflow-utility-link.active svg{color:#a99dff}
+@media(max-width:760px){
+  .fp-workflow-stage-head{min-height:80px}
+  .fp-workflow-stage-symbol{flex-basis:19px;width:19px;height:19px}
+  .fp-workflow-stage-symbol svg{width:18px;height:18px}
+  .fp-workflow-link{min-height:36px;padding:7px 8px;gap:7px;font-size:11px}
+}
+@media(max-width:380px){.fp-workflow-stage-head{min-height:0}}
+@media(prefers-reduced-motion:reduce){.fp-workflow-link-icon{transition:none}}
