@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getAISettings } from "@/lib/ai/settings";
 
 type Context = { params: Promise<{ projectId: string; scriptId: string; paragraphId: string }> };
 
 export async function POST(_req: Request, { params }: Context) {
   const { projectId, scriptId, paragraphId } = await params;
-  const apiKey = process.env.HAKIM_API_KEY;
+  const aiSettings = await getAISettings();
+  const apiKey = aiSettings.audioProvider === "hakim" ? process.env.HAKIM_API_KEY : undefined;
   if (!apiKey) return NextResponse.json({ error: "خاصك HAKIM_API_KEY فـ Vercel Environment Variables." }, { status: 503 });
   try {
     const paragraph = await prisma.scriptParagraph.findFirst({
@@ -31,7 +33,7 @@ export async function POST(_req: Request, { params }: Context) {
     }
     if (!voice) return NextResponse.json({ error: "اختار صوت الراوي من استوديو الصوت وحفظو أولاً." }, { status: 400 });
 
-    const model = process.env.HAKIM_TTS_MODEL || "hakim-fast-v1";
+    const model = aiSettings.audioModel;
     const payload: Record<string, string> = { model, voice, input, response_format: "mp3" };
     if (model === "hakim-v3" && voicePrompt) payload.voice_prompt = voicePrompt;
     const response = await fetch("https://api.tryhakim.ai/v1/audio/speech", {
