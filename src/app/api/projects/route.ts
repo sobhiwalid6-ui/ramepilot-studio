@@ -13,7 +13,7 @@ export async function GET() {
   try {
     const projects = await prisma.project.findMany({
       orderBy: { updatedAt: "desc" },
-      include: { _count: { select: { scenes: true, characters: true } } },
+      include: { _count: { select: { scenes: true, characters: true, imageAssets: true } } },
     });
     return NextResponse.json({ projects });
   } catch (error) {
