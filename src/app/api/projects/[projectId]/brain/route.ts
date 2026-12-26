@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getAISettings } from "@/lib/ai/settings";
+import { GoogleGenAI } from "@google/genai";
 
 type Context = { params: Promise<{ projectId: string }> };
 
@@ -109,82 +110,94 @@ export async function POST(req: Request, { params }: Context) {
       return NextResponse.json({ error: "وصلتي للميزانية المحددة لهذا المشروع. زيد الحد من لوحة استهلاك الذكاء الاصطناعي قبل طلب جديد." }, { status: 429 });
     }
 
-    const endpoint = isGemini
-      ? "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent"
-      : isAnthropic
-        ? "https://api.anthropic.com/v1/messages"
-        : "https://api.openai.com/v1/responses";
     const geminiResponseSchema = {
-      type: "OBJECT",
+      type: "object",
       properties: {
-        title: { type: "STRING" },
-        premise: { type: "STRING" },
-        synopsis: { type: "STRING" },
-        script: { type: "STRING" },
+        title: { type: "string" },
+        premise: { type: "string" },
+        synopsis: { type: "string" },
+        script: { type: "string" },
         characters: {
-          type: "ARRAY",
-          items: { type: "OBJECT", properties: {
-            name: { type: "STRING" }, description: { type: "STRING" },
-            visualBible: { type: "STRING" }, voiceProfile: { type: "STRING" }
+          type: "array",
+          items: { type: "object", properties: {
+            name: { type: "string" }, description: { type: "string" },
+            visualBible: { type: "string" }, voiceProfile: { type: "string" }
           }, required: ["name", "description", "visualBible", "voiceProfile"] }
         },
         scenes: {
-          type: "ARRAY",
-          items: { type: "OBJECT", properties: {
-            title: { type: "STRING" }, narration: { type: "STRING" }, visualPrompt: { type: "STRING" },
-            paragraphs: { type: "ARRAY", items: { type: "OBJECT", properties: {
-              text: { type: "STRING" }, speakerName: { type: "STRING" }
+          type: "array",
+          items: { type: "object", properties: {
+            title: { type: "string" }, narration: { type: "string" }, visualPrompt: { type: "string" },
+            paragraphs: { type: "array", items: { type: "object", properties: {
+              text: { type: "string" }, speakerName: { type: "string" }
             }, required: ["text", "speakerName"] } }
           }, required: ["title", "narration", "visualPrompt", "paragraphs"] }
         }
       },
       required: ["title", "premise", "synopsis", "script", "characters", "scenes"]
     };
-    const requestBody = isGemini
-      ? {
-          systemInstruction: { parts: [{ text: system }] },
-          contents: [{ role: "user", parts: [{ text: user }] }],
-          generationConfig: { responseMimeType: "application/json", responseSchema: geminiResponseSchema, maxOutputTokens: 16000 }
-        }
-      : isAnthropic
+
+    let outputText: string | undefined;
+    let inputTokens = 0;
+    let outputTokens = 0;
+    let totalTokens = 0;
+
+    if (isGemini) {
+      const ai = new GoogleGenAI({ apiKey });
+      const interaction = await ai.interactions.create({
+        model,
+        system_instruction: system,
+        input: user,
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: geminiResponseSchema
+        },
+        store: false
+      });
+      outputText = interaction.output_text || undefined;
+      const usage = (interaction as unknown as { usage?: { total_input_tokens?: number; total_output_tokens?: number; input_tokens?: number; output_tokens?: number; total_tokens?: number } }).usage;
+      inputTokens = usage?.total_input_tokens ?? usage?.input_tokens ?? 0;
+      outputTokens = usage?.total_output_tokens ?? usage?.output_tokens ?? 0;
+      totalTokens = usage?.total_tokens ?? inputTokens + outputTokens;
+    } else {
+      const endpoint = isAnthropic ? "https://api.anthropic.com/v1/messages" : "https://api.openai.com/v1/responses";
+      const requestBody = isAnthropic
         ? { model, system: system + " Return only valid JSON matching the requested story blueprint schema.", messages: [{ role: "user", content: user }], max_tokens: 16000 }
         : { model, input: [{ role: "system", content: system }, { role: "user", content: user }], text: { format: outputFormat }, max_output_tokens: 16000, store: false };
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(isGemini ? { "x-goog-api-key": apiKey } : isAnthropic ? { "x-api-key": apiKey, "anthropic-version": "2023-06-01" } : { Authorization: "Bearer " + apiKey })
-      },
-      body: JSON.stringify(requestBody),
-    });
-
-    type UnifiedApiPayload = {
-      output?: Array<{ content?: Array<{ type?: string; text?: string }> }>;
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number };
-      usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number; input_tokens_anthropic?: number }; 
-      content?: Array<{ type?: string; text?: string }>;
-      error?: { message?: string } | string;
-    };
-    const payload: UnifiedApiPayload = await response.json();
-    if (!response.ok) {
-      console.error("AI provider error", { provider, payload });
-      const errorMessage = typeof payload.error === "string" ? payload.error : payload.error?.message;
-      return NextResponse.json({ error: errorMessage || "فشل الاتصال بخدمة الذكاء الاصطناعي" }, { status: 502 });
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(isAnthropic ? { "x-api-key": apiKey, "anthropic-version": "2023-06-01" } : { Authorization: "Bearer " + apiKey })
+        },
+        body: JSON.stringify(requestBody),
+        signal: AbortSignal.timeout(120000),
+        cache: "no-store"
+      });
+      type UnifiedApiPayload = {
+        output?: Array<{ content?: Array<{ type?: string; text?: string }> }>;
+        usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number };
+        content?: Array<{ type?: string; text?: string }>;
+        error?: { message?: string } | string;
+      };
+      const payload: UnifiedApiPayload = await response.json();
+      if (!response.ok) {
+        console.error("AI provider error", { provider, payload });
+        const errorMessage = typeof payload.error === "string" ? payload.error : payload.error?.message;
+        return NextResponse.json({ error: errorMessage || "فشل الاتصال بخدمة الذكاء الاصطناعي" }, { status: 502 });
+      }
+      inputTokens = payload.usage?.input_tokens ?? 0;
+      outputTokens = payload.usage?.output_tokens ?? 0;
+      totalTokens = payload.usage?.total_tokens ?? inputTokens + outputTokens;
+      outputText = isAnthropic
+        ? payload.content?.find((item) => item.type === "text")?.text
+        : payload.output?.flatMap((item) => item.content ?? []).find((item) => item.type === "output_text")?.text;
     }
-    const usage = payload.usage;
-    const inputTokens = payload.usageMetadata?.promptTokenCount ?? usage?.input_tokens ?? 0;
-    const outputTokens = payload.usageMetadata?.candidatesTokenCount ?? usage?.output_tokens ?? 0;
-    const totalTokens = payload.usageMetadata?.totalTokenCount ?? usage?.total_tokens ?? inputTokens + outputTokens;
     const estimatedCostUsd = (inputTokens * inputRate + outputTokens * outputRate) / 1_000_000;
     if (totalTokens > 0) {
       await prisma.aiUsage.create({ data: { projectId, model: provider + ":" + model, inputTokens, outputTokens, totalTokens, estimatedCostUsd, operation: "central_brain" } });
     }
-    const outputText = isGemini
-      ? payload.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("")
-      : isAnthropic
-        ? payload.content?.find((item) => item.type === "text")?.text
-        : payload.output?.flatMap((item) => item.content ?? []).find((item) => item.type === "output_text")?.text;
     if (!outputText) return NextResponse.json({ error: "الذكاء الاصطناعي ما رجعش نتيجة مكتملة. جرّب طلب أقصر." }, { status: 502 });
     const parsed = resultSchema.parse(JSON.parse(outputText));
 
