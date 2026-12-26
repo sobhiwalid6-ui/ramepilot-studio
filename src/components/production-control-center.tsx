@@ -29,6 +29,7 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
   const [voiceOptions, setVoiceOptions] = useState<{id:string;name?:string;display_name?:string;language?:string;gender?:string}[]>([]);
   const [selectedVoiceId, setSelectedVoiceId] = useState("");
   const [voiceSaving, setVoiceSaving] = useState(false);
+  const [audioQueueProgress, setAudioQueueProgress] = useState<{ total: number; done: number; failed: number; current: number | null; baseCompleted: number; expected: number } | null>(null);
   const pauseRef = useRef(false);
   const stopRef = useRef(false);
   const base = "/api/projects/" + projectId + "/production";
@@ -121,20 +122,28 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
         (s.paragraphs || []).filter(p => p.text?.trim() && !p.audioUrl).map(p => ({ scriptId: s.id, paragraph: p }))
       );
       if (!paragraphs.length) { setStatus("جميع الفقرات عندها صوت محفوظ، أو ما كايناش فقرات جاهزة."); await refresh(); return; }
+      const initialSummary = await refresh();
+      const expected = initialSummary.audio.expected || paragraphs.length;
+      const baseCompleted = initialSummary.audio.completed || 0;
+      setAudioQueueProgress({ total: paragraphs.length, done: 0, failed: 0, current: null, baseCompleted, expected });
       for (let i = 0; i < paragraphs.length; i++) {
         while (pauseRef.current && !stopRef.current) await new Promise(resolve => setTimeout(resolve, 350));
         if (stopRef.current) break;
         const item = paragraphs[i];
+        setAudioQueueProgress(previous => previous ? { ...previous, current: i + 1 } : previous);
         setStatus("توليد الصوت للفقرة " + (i + 1) + " من " + paragraphs.length + "…");
         try {
           await api("/api/projects/" + projectId + "/scripts/" + item.scriptId + "/paragraphs/" + item.paragraph.id + "/audio", { method: "POST" });
           completedNow++;
+          setAudioQueueProgress(previous => previous ? { ...previous, done: completedNow, current: null } : previous);
         } catch (e) {
           failedNow++;
+          setAudioQueueProgress(previous => previous ? { ...previous, failed: failedNow, current: null } : previous);
           setError(e instanceof Error ? e.message : "تعذر توليد فقرة صوتية");
         }
         await refresh();
       }
+      setAudioQueueProgress(previous => previous ? { ...previous, current: null } : previous);
       setStatus(stopRef.current ? "توقف توليد الصوت. المقاطع الناجحة محفوظة؛ اضغط استكمال للمتبقي." : "انتهى توليد الصوت: " + completedNow + " ناجحة، " + failedNow + " فاشلة.");
     } catch (e) { setError(e instanceof Error ? e.message : "تعذر بدء توليد الصوت"); }
     finally { setRunning(""); setPaused(false); pauseRef.current = false; }
@@ -215,7 +224,7 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
       </section>
       {stageCard("02", "تقسيم القصة وبناء الشخصيات", "من بعد كتابة السكريبت، استعمل العقل المركزي الكامل باش يبني المشاهد والفقرات والشخصيات وPrompts الصور.", s.script.percent, s.script.paragraphs + " فقرة · " + s.script.scenes + " مشهد · " + s.script.characters + " شخصية · " + s.script.scripts + " سكريبت", "فتح العقل المركزي الكامل", () => onNavigate("العقل المركزي"))}
       {stageCard("03", "توليد الصور", "صور مرجعية للشخصيات ثم صور المشاهد. الصورة الناجحة كتتحفظ وما كتعاودش تتولد عند الاستكمال.", s.images.percent, s.images.completed + " صورة موجودة من أصل " + s.images.expected + " هدف", running === "images" ? (paused ? "استكمال" : "إيقاف مؤقت") : "ابدأ / استكمل توليد الصور", () => running === "images" ? togglePause() : void runImages(), running === "audio" || running === "all")}
-      {stageCard("04", "توليد الصوت", "نفس صوت الراوي لجميع الفقرات. الفقرات اللي عندها صوت محفوظ كتتجاوز.", s.audio.percent, s.audio.completed + " مقطع صوتي من أصل " + s.audio.expected + " فقرة", running === "audio" ? (paused ? "استكمال" : "إيقاف مؤقت") : "ابدأ / استكمل توليد الصوت", () => running === "audio" ? togglePause() : void runAudio(), running === "images" || running === "all")}
+      {stageCard("04", "توليد الصوت", "نفس صوت الراوي لجميع الفقرات. الفقرات اللي عندها صوت محفوظ كتتجاوز.", audioQueueProgress ? Math.min(100, Math.round((audioQueueProgress.baseCompleted + audioQueueProgress.done) / Math.max(1, audioQueueProgress.expected) * 100)) : s.audio.percent, audioQueueProgress ? (audioQueueProgress.baseCompleted + audioQueueProgress.done) + " / " + audioQueueProgress.expected + " مقطع محفوظ · " + audioQueueProgress.failed + " فاشل" + (audioQueueProgress.current ? " · جاري توليد الفقرة " + audioQueueProgress.current + " من " + audioQueueProgress.total : "") : s.audio.completed + " مقطع صوتي من أصل " + s.audio.expected + " فقرة", running === "audio" ? (paused ? "استكمال" : "إيقاف مؤقت") : "ابدأ / استكمل توليد الصوت", () => running === "audio" ? togglePause() : void runAudio(), running === "images" || running === "all")}
       {stageCard("05", "المونتاج وتجميع الفيديو", "ربط الصور بالصوت، ترتيب المشاهد، الانتقالات والموسيقى.", 0, "قيد التطوير — ما كاين حتى فيديو كيتصدّر حالياً.", "قريباً: Video Studio", () => onNavigate("مكتبة الوسائط"), true)}
       {stageCard("06", "تصدير الفيديو", "إخراج MP4 بالجودة والقياس المختارين.", 0, "كيجي من بعد اكتمال المونتاج والرندر.", "قريباً: Export Center", () => {}, true)}
       <div className="card" style={{ marginTop: 12 }}>
