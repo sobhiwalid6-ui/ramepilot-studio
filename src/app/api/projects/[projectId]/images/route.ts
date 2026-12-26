@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { getAISettings } from "@/lib/ai/settings";
 
 type Context = { params: Promise<{ projectId: string }> };
 
@@ -49,10 +50,9 @@ export async function POST(req: Request, { params }: Context) {
   const { projectId } = await params;
   try {
     const body = bodySchema.parse(await req.json());
-    const imageProvider = (process.env.IMAGE_PROVIDER || "gemini").toLowerCase();
-    const apiKey = imageProvider === "pollinations"
-      ? process.env.POLLINATIONS_API_KEY
-      : process.env.GEMINI_API_KEY;
+    const aiSettings = await getAISettings();
+    const imageProvider = aiSettings.imageProvider;
+    const apiKey = imageProvider === "pollinations" ? process.env.POLLINATIONS_API_KEY : process.env.GEMINI_API_KEY;
     if (!apiKey) {
       const variable = imageProvider === "pollinations" ? "POLLINATIONS_API_KEY" : "GEMINI_API_KEY";
       return NextResponse.json({ error: "خاصك " + variable + " فـ Vercel Environment Variables." }, { status: 503 });
@@ -61,7 +61,7 @@ export async function POST(req: Request, { params }: Context) {
     const project = await prisma.project.findUnique({ where: { id: projectId } });
     if (!project) return NextResponse.json({ error: "المشروع غير موجود." }, { status: 404 });
 
-    const model = process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image";
+    const model = aiSettings.imageModel;
     const parts: GeminiPart[] = [];
     let sceneId: string | null = null;
     let characterId: string | null = null;
@@ -143,7 +143,7 @@ export async function POST(req: Request, { params }: Context) {
     }
 
     if (imageProvider === "pollinations") {
-      const pollinationsModel = process.env.POLLINATIONS_IMAGE_MODEL || "flux";
+      const pollinationsModel = aiSettings.imageModel;
       const width = body.targetType === "character" ? 768 : 1024;
       const height = body.targetType === "character" ? 1024 : 576;
       const imageUrl = new URL("https://gen.pollinations.ai/image/" + encodeURIComponent(finalPrompt));
