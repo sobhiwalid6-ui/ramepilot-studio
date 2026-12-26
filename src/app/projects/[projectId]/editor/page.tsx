@@ -39,6 +39,8 @@ export default function VideoEditorPage() {
   const [rendering, setRendering] = useState(false);
   const [autoBuilding, setAutoBuilding] = useState(false);
   const [status, setStatus] = useState("");
+  const [conversionProgress, setConversionProgress] = useState(0);
+  const [converting, setConverting] = useState(false);
   const [error, setError] = useState("");
   const [previewClip, setPreviewClip] = useState(0);
   const [format, setFormat] = useState<"landscape" | "portrait">("landscape");
@@ -202,17 +204,17 @@ export default function VideoEditorPage() {
   }
 
   async function convertAndDownloadMp4(webmBlob: Blob, fileName: string) {
-    setStatus("المونتاج واجد. كنحمّلو محرك FFmpeg باش نحوّلوه إلى MP4...");
+    setConverting(true);
+    setConversionProgress(0);
+    setStatus("كنحمّلو محرك التحويل ونوجدو MP4…");
     const { FFmpeg } = await import("@ffmpeg/ffmpeg");
     const { fetchFile, toBlobURL } = await import("@ffmpeg/util");
     let ffmpeg = ffmpegRef.current;
     if (!ffmpeg?.loaded) {
       ffmpeg = new FFmpeg();
-      ffmpeg.on("log", ({ message }) => {
-        if (message) setStatus("تحويل MP4: " + message.slice(-110));
-      });
+      ffmpeg.on("log", () => {});
       ffmpeg.on("progress", ({ progress }) => {
-        setStatus("FFmpeg كينتج MP4... " + Math.round(Math.max(0, Math.min(1, progress)) * 100) + "%");
+        setConversionProgress(Math.round(Math.max(0, Math.min(1, progress)) * 100));
       });
       const base = "https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd";
       const coreURL = await toBlobURL(base + "/ffmpeg-core.js", "text/javascript");
@@ -241,8 +243,10 @@ export default function VideoEditorPage() {
       anchor.download = fileName;
       anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 120000);
+      setConversionProgress(100);
       setStatus("اكتمل الإنتاج: MP4 جاهز للتحميل.");
     } finally {
+      setConverting(false);
       try { await ffmpeg.deleteFile(inputName); } catch {}
       try { await ffmpeg.deleteFile(outputName); } catch {}
     }
@@ -470,7 +474,17 @@ export default function VideoEditorPage() {
       </section>
       <section className="card" style={{marginTop:16}}>
         <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",justifyContent:"space-between"}}><div><b>إنتاج MP4</b><p className="muted" style={{fontSize:13,margin:"5px 0"}}>تركيب المشاهد والصور والتسجيلات ثم تحويل الناتج تلقائياً إلى MP4 بواسطة FFmpeg داخل المتصفح، بلا API.</p></div><div style={{display:"flex",gap:8}}><button className="btn secondary" disabled={!rendering} onClick={()=>{cancelRef.current=true;setStatus("كنوقفو التصدير…");}}>إيقاف</button><button className="btn" disabled={rendering||!clips.length} onClick={()=>void exportVideo()}>{rendering?"جاري الإنتاج…" :"إنتاج MP4 تلقائياً"}</button></div></div>
-        {status&&<p role="status" style={{color:"#b8f4df",lineHeight:1.7}}>{status}</p>}{error&&<p role="alert" style={{color:"#ffaaaa",lineHeight:1.7}}>{error}</p>}
+        {converting && <div role="status" aria-live="polite" style={{ display: "flex", alignItems: "center", gap: 16, marginTop: 16, padding: 14, borderRadius: 14, background: "#0d121a", border: "1px solid #343d4c" }}>
+          <div style={{ width: 92, height: 92, flex: "0 0 92px", position: "relative" }}>
+            <svg viewBox="0 0 100 100" width="92" height="92" style={{ transform: "rotate(-90deg)" }} aria-hidden="true">
+              <circle cx="50" cy="50" r="42" fill="none" stroke="#303948" strokeWidth="9" />
+              <circle cx="50" cy="50" r="42" fill="none" stroke="#b65a75" strokeWidth="9" strokeLinecap="round" strokeDasharray={String(2 * Math.PI * 42)} strokeDashoffset={String(2 * Math.PI * 42 * (1 - conversionProgress / 100))} style={{ transition: "stroke-dashoffset .25s ease" }} />
+            </svg>
+            <span style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", fontWeight: 800, fontSize: 20 }}>{conversionProgress}%</span>
+          </div>
+          <div><b>تحويل الفيديو إلى MP4</b><p className="muted" style={{ margin: "5px 0" }}>تقدّم التحويل: {conversionProgress}%</p><p style={{ margin: 0, fontSize: 13, color: "#d6dbe4" }}>المتبقي: {100 - conversionProgress}%</p></div>
+        </div>}
+        {status&&!converting&&<p role="status" style={{color:"#b8f4df",lineHeight:1.7}}>{status}</p>}{error&&<p role="alert" style={{color:"#ffaaaa",lineHeight:1.7}}>{error}</p>}
         <p className="muted" style={{fontSize:11,lineHeight:1.7}}>ملاحظة: تركيب المشاهد والتحويل إلى MP4 كيدوزو داخل المتصفح وكيحتاجو ذاكرة الجهاز. محرك FFmpeg هنا محلي ومحدود بالمقاطع القصيرة؛ Queue دائمة ورندر السيرفر للفيديوهات الطويلة باقي مرحلة لاحقة.</p>
       </section>
     </>}
