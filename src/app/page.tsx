@@ -196,9 +196,9 @@ export default function Home() {
 
         <section className="fp-section fp-workflow-section" id="workflow">
           <div className="fp-section-heading"><div><div className="fp-kicker">PRODUCTION PIPELINE</div><h2>مراحل الإنتاج</h2><p>خطة واضحة كترافق كل مشروع من الكتابة حتى التصدير.</p></div></div>
-          <div className="fp-workflow-list">{workflow.map((step, index) => <div className="fp-workflow-step" key={step.number}>
+          <div className="fp-workflow-list fp-inverted-pyramid">{workflow.map((step, index) => <div className="fp-workflow-step" key={step.number} style={{ "--step-width": `${100 - index * 11}%` } as React.CSSProperties}>
             <span className="fp-workflow-number">{step.number}</span><div><strong>{step.title}</strong><small>{step.detail}</small></div>
-            <span className="fp-workflow-arrow">{index === workflow.length - 1 ? "↙" : "↓"}</span>
+            <span className="fp-workflow-arrow" aria-hidden="true">{index === workflow.length - 1 ? "◆" : "⌄"}</span>
           </div>)}</div>
           <p className="fp-workflow-footnote">اختار المشروع أولاً، ومن داخلو تقدر تنتقل بين الأدوات ديال كل مرحلة.</p>
         </section>
