@@ -16,14 +16,24 @@ export async function POST(_req: Request, { params }: Context) {
     const input = paragraph.text.trim();
     if (!input) return NextResponse.json({ error: "الفقرة خاوية." }, { status: 400 });
     if (input.length > 5000) return NextResponse.json({ error: "هاد الفقرة طويلة بزاف للتجربة. قسمها لفقرات أقل من 5000 حرف." }, { status: 400 });
-    const voice = paragraph.script.project.narratorVoiceId;
+    const project = paragraph.script.project;
+    const voiceMode = project.voiceMode || "single";
+    let voice = project.narratorVoiceId;
+    let voicePrompt = project.narratorVoiceProfile || "";
+    let voiceLabel = "الراوي";
+    if (voiceMode === "per_character" && paragraph.characterId) {
+      const character = await prisma.character.findFirst({ where: { id: paragraph.characterId, projectId } });
+      if (!character) return NextResponse.json({ error: "الشخصية المرتبطة بالفقرة غير موجودة." }, { status: 400 });
+      if (!character.voiceId) return NextResponse.json({ error: "خاصك تختار صوت الشخصية «" + character.name + "» من استوديو الصوت قبل التوليد." }, { status: 400 });
+      voice = character.voiceId;
+      voicePrompt = character.voiceProfile || "";
+      voiceLabel = character.name;
+    }
     if (!voice) return NextResponse.json({ error: "اختار صوت الراوي من استوديو الصوت وحفظو أولاً." }, { status: 400 });
 
     const model = process.env.HAKIM_TTS_MODEL || "hakim-fast-v1";
     const payload: Record<string, string> = { model, voice, input, response_format: "mp3" };
-    if (model === "hakim-v3" && paragraph.script.project.narratorVoiceProfile) {
-      payload.voice_prompt = paragraph.script.project.narratorVoiceProfile;
-    }
+    if (model === "hakim-v3" && voicePrompt) payload.voice_prompt = voicePrompt;
     const response = await fetch("https://api.tryhakim.ai/v1/audio/speech", {
       method: "POST",
       headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json", Accept: "audio/mpeg, application/json" },
@@ -42,7 +52,7 @@ export async function POST(_req: Request, { params }: Context) {
     if (!bytes.length || bytes.length > 12 * 1024 * 1024) return NextResponse.json({ error: "حجم الملف الصوتي غير صالح أو كبير بزاف." }, { status: 502 });
     const audioUrl = "data:audio/mpeg;base64," + bytes.toString("base64");
     await prisma.scriptParagraph.update({ where: { id: paragraphId }, data: { audioUrl, status: "recorded" } });
-    return NextResponse.json({ ok: true, audioUrl, bytes: bytes.length, model, warning: response.headers.get("x-hakim-warnings") || "" });
+    return NextResponse.json({ ok: true, audioUrl, bytes: bytes.length, model, voiceMode, voiceLabel, warning: response.headers.get("x-hakim-warnings") || "" });
   } catch (error) {
     console.error("FramePilot Hakim TTS error", error);
     return NextResponse.json({ error: error instanceof Error ? error.message : "وقع خطأ أثناء توليد الصوت." }, { status: 500 });
