@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { getAISettings } from "@/lib/ai/settings";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,7 +12,8 @@ const schema = z.object({
 });
 
 export async function POST(req: Request) {
-  const apiKey = process.env.HAKIM_API_KEY;
+  const aiSettings = await getAISettings();
+  const apiKey = aiSettings.audioProvider === "hakim" ? process.env.HAKIM_API_KEY : undefined;
   if (!apiKey) {
     return NextResponse.json(
       { error: "خاصك تضيف HAKIM_API_KEY فـ Vercel Environment Variables." },
@@ -21,7 +23,7 @@ export async function POST(req: Request) {
 
   try {
     const body = schema.parse(await req.json());
-    const model = process.env.HAKIM_TTS_MODEL || "hakim-fast-v1";
+    const model = aiSettings.audioModel;
     const payload: Record<string, string> = {
       model,
       voice: body.voiceId,
