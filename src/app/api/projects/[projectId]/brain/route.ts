@@ -73,7 +73,7 @@ export async function POST(req: Request, { params }: Context) {
     const isAnthropic = provider === "anthropic";
     const apiKey = isGemini ? process.env.GEMINI_API_KEY : isAnthropic ? process.env.ANTHROPIC_API_KEY : process.env.OPENAI_API_KEY;
     if (!apiKey) {
-      const keyName = isGemini ? (body.keySlot === "secondary" ? "GEMINI_API_KEY_2" : "GEMINI_API_KEY") : isAnthropic ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY";
+      const keyName = isGemini ? "GEMINI_API_KEY" : isAnthropic ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY";
       return NextResponse.json({ error: "خاصك تهيّأ " + keyName + " فإعدادات الخادم قبل اختيار هاد المزوّد." }, { status: 503 });
     }
 
