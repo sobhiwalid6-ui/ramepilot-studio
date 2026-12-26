@@ -14,7 +14,7 @@ export type ResolvedAISettings = {
 };
 
 const fixedModels = {
-  text: { gemini: "gemini-2.5-flash", openai: "gpt-4.1-mini", anthropic: "claude-3-5-sonnet-latest" },
+  text: { gemini: "gemini-3.5-flash-lite", openai: "gpt-4.1-mini", anthropic: "claude-3-5-sonnet-latest" },
   image: { pollinations: "flux", gemini: "gemini-2.5-flash-image" },
   audio: { hakim: "hakim-fast-v1" },
 } as const;
