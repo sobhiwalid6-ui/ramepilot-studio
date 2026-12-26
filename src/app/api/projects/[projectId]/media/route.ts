@@ -15,7 +15,7 @@ export async function GET(_req: Request, { params }: Context) {
   try {
     const assets = await prisma.mediaAsset.findMany({
       where: { projectId }, orderBy: { createdAt: "desc" },
-      select: { id: true, kind: true, name: true, mimeType: true, sizeBytes: true, duration: true, createdAt: true },
+      select: { id: true, kind: true, name: true, mimeType: true, sizeBytes: true, duration: true, createdAt: true, dataUrl: true },
       take: 300,
     });
     return NextResponse.json({ assets });
