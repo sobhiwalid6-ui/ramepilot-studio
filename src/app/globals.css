@@ -529,3 +529,32 @@ body{background:#0b1014;color:var(--fp-ink);font-family:Inter,"Noto Sans Arabic"
 .fp-landing-flow{scroll-margin-top:24px}
 html{scroll-behavior:smooth}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+
+/* Detailed production stages below the unchanged landing presentation */
+.fp-production-details{max-width:1330px;margin:0 auto 58px;padding:48px 34px 42px;border:1px solid #303653;border-radius:20px;background:linear-gradient(135deg,#11182c 0%,#0d1222 100%);box-shadow:0 18px 65px #0003;scroll-margin-top:28px}
+.fp-details-heading{text-align:center;max-width:700px;margin:0 auto 34px}
+.fp-details-heading>span{color:#8e83d9;font-size:9px;letter-spacing:.2em;font-weight:700}
+.fp-details-heading h2{margin:12px 0 9px;color:#f0efff;font-size:clamp(23px,3vw,32px)}
+.fp-details-heading p{margin:0;color:#929bb8;font-size:13px;line-height:2}
+.fp-details-list{display:grid;grid-template-columns:1fr;gap:12px;max-width:950px;margin:0 auto}
+.fp-detail-step{display:grid;grid-template-columns:52px 58px 1fr;align-items:center;gap:16px;padding:19px 20px;border:1px solid #2c3454;border-radius:15px;background:linear-gradient(100deg,#171e35,#11182b);transition:border-color .2s,transform .2s}
+.fp-detail-step:hover{border-color:#7067bd;transform:translateX(-3px)}
+.fp-detail-number{color:#7770bb;font-size:13px;font-weight:800;letter-spacing:.08em}
+.fp-detail-icon{width:48px;height:48px;display:grid;place-items:center;border:1px solid #6b65b8;border-radius:14px;background:#27264a;color:#80e7ec;font-size:22px;box-shadow:0 0 22px #6455d522}
+.fp-detail-copy h3{margin:0 0 6px;color:#f1f0ff;font-size:16px}
+.fp-detail-copy p{margin:0 0 7px;color:#a5adc5;font-size:12px;line-height:1.9}
+.fp-detail-copy small{color:#68cbd5;font-size:10px;letter-spacing:.02em}
+.fp-details-action{display:flex;justify-content:center;margin-top:28px}
+@media(max-width:650px){
+ .fp-production-details{margin:20px 12px 34px;padding:30px 14px 26px;border-radius:16px}
+ .fp-details-heading{margin-bottom:23px}
+ .fp-details-heading p{font-size:11px}
+ .fp-detail-step{grid-template-columns:32px 42px 1fr;gap:10px;padding:14px 10px}
+ .fp-detail-icon{width:40px;height:40px;border-radius:12px;font-size:19px}
+ .fp-detail-copy h3{font-size:13px}
+ .fp-detail-copy p{font-size:10px;line-height:1.8}
+ .fp-detail-copy small{font-size:9px}
+ .fp-detail-number{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){.fp-detail-step{transition:none}}
