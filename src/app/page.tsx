@@ -22,7 +22,7 @@ export default function Home() {
           <p>FramePilot هو الاستوديو الذكي اللي كيجمع كتابة القصة، بناء الشخصيات، تصميم المشاهد، الصوت والمونتاج داخل تجربة إنتاج واحدة.</p>
           <div className="fp-landing-actions">
             <Link href="/projects" className="fp-landing-primary">ابدأ مشروعك <span>↗</span></Link>
-            <Link href="/workflow" className="fp-landing-secondary">اكتشف مراحل الإنتاج <span>⌁</span></Link>
+            <a href="#production-flow" className="fp-landing-discover">اكتشف مراحل الإنتاج <span>↓</span></a>
           </div>
           <div className="fp-landing-signals"><span><i/> AI-POWERED</span><span><i/> CHARACTER CONSISTENCY</span><span><i/> STORY TO VIDEO</span></div>
         </div>
@@ -39,7 +39,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="fp-landing-flow">
+      <section className="fp-landing-flow" id="production-flow">
         <div className="fp-flow-heading"><span className="fp-live-dot"/> THE PRODUCTION LOOP <strong>رحلة الإنتاج الذكية</strong></div>
         <div className="fp-flow-track" aria-label="مراحل الإنتاج من الفكرة إلى الفيديو">
           {[
