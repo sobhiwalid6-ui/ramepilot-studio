@@ -49,7 +49,7 @@ export default function ProjectWorkspace(){
 
  if(!project&&!error)return <main className="main"><p className="muted">جاري تحميل المشروع…</p></main>;
  return <main className="main" style={{maxWidth:1480}}>
- <button className="btn secondary" onClick={()=>router.push("/")}>← العودة للمشاريع</button>
+ <button className="btn secondary" onClick={()=>router.push("/projects")}>← العودة للمشاريع</button>
  {error&&<div className="card" style={{marginTop:14,color:"#ffaaaa"}}>{error}</div>}
  {message&&<div className="card" style={{marginTop:14,color:"#a9e6bd"}}>{message}</div>}{imageQueueStatus&&<div className="card" style={{marginTop:10}}><b>التوليد التلقائي للصور</b><p className="muted">{imageQueueStatus} صورة تمت معالجتها من الطابور.</p></div>}
  {project&&<><header className="top" style={{marginTop:20}}><div><div className="eyebrow">FramePilot / مساحة المشروع</div><h1 className="h1">{project.title}</h1><div className="muted">{project.kind} · {project.scenes.length} مشاهد · {project.characters.length} شخصيات</div></div><button className="btn" onClick={()=>router.push("/projects/"+id+"/editor")}>فتح استوديو المونتاج</button></header>
