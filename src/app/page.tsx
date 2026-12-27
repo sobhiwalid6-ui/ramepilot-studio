@@ -2,6 +2,14 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
+type ShowcaseCharacter = {
+  id: string;
+  dataUrl: string;
+  characterName: string;
+  projectTitle: string;
+  projectId: string;
+};
+
 type Project = {
   id: string;
   title: string;
@@ -32,6 +40,8 @@ const workflow = [
 
 export default function Home() {
   const [projects, setProjects] = useState<Project[]>([]);
+  const [showcaseCharacter, setShowcaseCharacter] = useState<ShowcaseCharacter | null>(null);
+  const [showcaseCharacterLoaded, setShowcaseCharacterLoaded] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState("قصة / Recap");
@@ -59,6 +69,16 @@ export default function Home() {
   }
 
   useEffect(() => { void loadProjects(); }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/showcase-character", { cache: "no-store" })
+      .then(response => response.ok ? response.json() : Promise.reject(new Error("showcase unavailable")))
+      .then(data => { if (active) setShowcaseCharacter(data.characterImage || null); })
+      .catch(() => { if (active) setShowcaseCharacter(null); })
+      .finally(() => { if (active) setShowcaseCharacterLoaded(true); });
+    return () => { active = false; };
+  }, []);
 
   async function createProject() {
     if (!title.trim() || saving) return;
@@ -251,10 +271,10 @@ export default function Home() {
             </article>
             <article className="fp-shot-card">
               <div className="fp-shot-image fp-shot-character">
-                <img src="https://images.unsplash.com/photo-1519608487953-e999c86e7455?auto=format&fit=crop&w=1000&q=85" alt="سماء ليلية درامية بإضاءة سينمائية" loading="lazy"/>
-                <span className="fp-shot-frame">FRAME 014</span><span className="fp-shot-tag">MOOD & LIGHT</span>
+                {showcaseCharacter ? <img src={showcaseCharacter.dataUrl} alt={"الصورة المرجعية لشخصية " + showcaseCharacter.characterName} loading="lazy"/> : <div className="fp-character-empty">{showcaseCharacterLoaded ? <><span className="fp-character-empty-mark">✧</span><strong>هوية شخصية محفوظة</strong><small>منين تولّد Portrait لشخصية داخل المشروع، غادي تبان هنا وتبقى محفوظة فمكتبة الصور.</small><Link href={projects[0] ? "/projects/" + projects[0].id : "#projects"}>دخول لمساحة المشروع <span>←</span></Link></> : <><span className="fp-character-empty-mark">◌</span><strong>كنقلبو على آخر هوية محفوظة…</strong></>}</div>}
+                <span className="fp-shot-frame">{showcaseCharacter ? "SAVED CHARACTER" : "CHARACTER PORTRAIT"}</span><span className="fp-shot-tag">IDENTITY REFERENCE</span>
               </div>
-              <div className="fp-shot-info"><div><small>02 / CHARACTER LOOK</small><h3>هوية الشخصية</h3><p>مرجع بصري كيساعد على تثبيت الجو والهوية.</p></div><span className="fp-shot-spec">PORTRAIT</span></div>
+              <div className="fp-shot-info"><div><small>02 / CHARACTER IDENTITY</small><h3>{showcaseCharacter ? showcaseCharacter.characterName : "هوية الشخصية"}</h3><p>{showcaseCharacter ? "مرجع بصري محفوظ من مشروع: " + showcaseCharacter.projectTitle : "Portrait مستقل كيثبت ملامح الشخصية ولباسها قبل بناء المشاهد."}</p></div><span className="fp-shot-spec">PORTRAIT · 3:4</span></div>
             </article>
             <article className="fp-shot-card">
               <div className="fp-shot-image fp-shot-action">
@@ -271,7 +291,7 @@ export default function Home() {
               <div className="fp-shot-info"><div><small>04 / FINAL COMPOSITION</small><h3>اللقطة النهائية</h3><p>تكوين بصري متوازن كيمهّد للانتقال إلى الصوت والمونتاج.</p></div><span className="fp-shot-spec">CINEMATIC</span></div>
             </article>
           </div>
-          <p className="fp-showcase-note"><span>✦</span> هاد الصور أمثلة توضيحية للستايل واللقطات، ماشي نتائج مولّدة من مشروعك الحالي. الصور الفعلية كتتولد من وصف المشهد ومراجع الشخصيات داخل مساحة المشروع.</p>
+          <p className="fp-showcase-note"><span>✦</span> صورة هوية الشخصية كتتسحب من Image Assets المحفوظة فقاعدة البيانات، بلا إعادة توليد وبلا استهلاك رصيد. كتبقى محفوظة حتى تحذف الصورة أو الشخصية أو المشروع المرتبط بها.</p>
         </section>
 
         <section className="fp-metrics" id="overview" aria-label="ملخص المشاريع">
