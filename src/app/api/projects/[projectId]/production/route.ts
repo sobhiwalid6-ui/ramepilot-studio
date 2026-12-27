@@ -24,8 +24,17 @@ export async function GET(_req: Request, { params }: Context) {
     const completedImages = project.characters.filter(x => characterImages.has(x.id)).length + project.scenes.filter(x => sceneImages.has(x.id)).length;
     const audioCompleted = paragraphs.filter(p => !!p.audioUrl).length;
     const scriptComplete = paragraphs.length > 0 && project.scenes.length > 0;
+    const jobs = await prisma.renderJob.findMany({ where: { projectId }, orderBy: { updatedAt: "desc" }, take: 30, select: { id: true, status: true, progress: true, settings: true, error: true, updatedAt: true } });
+    const checkpoints: Record<string, { status: string; progress: number; error: string | null; updatedAt: string }> = {};
+    for (const job of jobs) {
+      try {
+        const settings = JSON.parse(job.settings || "{}") as { kind?: string; stage?: string };
+        if (settings.kind === "production-stage" && settings.stage && !checkpoints[settings.stage]) checkpoints[settings.stage] = { status: job.status, progress: job.progress, error: job.error, updatedAt: job.updatedAt.toISOString() };
+      } catch { /* ignore unrelated render jobs */ }
+    }
     const summary = {
       mode: project.productionMode as "manual" | "automatic",
+      checkpoints,
       script: { scripts: project.scripts.length, paragraphs: paragraphs.length, scenes: project.scenes.length, characters: project.characters.length, percent: scriptComplete ? 100 : 0, complete: scriptComplete },
       images: { expected: expectedImages, completed: completedImages, failed: 0, percent: expectedImages ? Math.round(completedImages / expectedImages * 100) : 0, complete: expectedImages > 0 && completedImages >= expectedImages },
       audio: { expected: paragraphs.length, completed: audioCompleted, percent: paragraphs.length ? Math.round(audioCompleted / paragraphs.length * 100) : 0, complete: paragraphs.length > 0 && audioCompleted >= paragraphs.length },
@@ -34,6 +43,34 @@ export async function GET(_req: Request, { params }: Context) {
   } catch (error) {
     console.error("Production status error", error);
     return NextResponse.json({ error: "تعذر تحميل تقدم الإنتاج." }, { status: 503 });
+  }
+}
+
+export async function POST(req: Request, { params }: Context) {
+  const { projectId } = await params;
+  try {
+    const body = z.object({
+      stage: z.enum(["script", "world", "images", "audio", "montage", "export"]),
+      action: z.enum(["start", "resume", "fail", "complete"]),
+      error: z.string().max(2000).optional(),
+      progress: z.number().int().min(0).max(100).optional(),
+    }).parse(await req.json());
+    const project = await prisma.project.findUnique({ where: { id: projectId }, select: { id: true } });
+    if (!project) return NextResponse.json({ error: "المشروع غير موجود." }, { status: 404 });
+    const existing = await prisma.renderJob.findMany({ where: { projectId }, orderBy: { updatedAt: "desc" }, take: 50, select: { id: true, settings: true } });
+    const current = existing.find(job => {
+      try { const value = JSON.parse(job.settings || "{}"); return value.kind === "production-stage" && value.stage === body.stage; } catch { return false; }
+    });
+    const status = body.action === "fail" ? "failed" : body.action === "complete" ? "completed" : "running";
+    const settings = JSON.stringify({ kind: "production-stage", stage: body.stage, lastAction: body.action });
+    const data = { status, progress: body.action === "complete" ? 100 : body.progress ?? (body.action === "resume" ? undefined : 0), settings, error: body.action === "fail" ? body.error || "توقفت المرحلة بسبب خطأ غير محدد." : null };
+    const job = current
+      ? await prisma.renderJob.update({ where: { id: current.id }, data: { ...data, attempts: { increment: body.action === "start" || body.action === "resume" ? 1 : 0 } } })
+      : await prisma.renderJob.create({ data: { projectId, ...data, attempts: body.action === "start" || body.action === "resume" ? 1 : 0 } });
+    return NextResponse.json({ ok: true, checkpoint: { stage: body.stage, status: job.status, progress: job.progress, error: job.error, updatedAt: job.updatedAt.toISOString() } });
+  } catch (error) {
+    console.error("Production checkpoint error", error);
+    return NextResponse.json({ error: "تعذر حفظ نقطة تقدم المرحلة." }, { status: 400 });
   }
 }
 
