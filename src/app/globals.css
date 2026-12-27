@@ -303,3 +303,14 @@ body{background:#0b1014;color:var(--fp-ink);font-family:Inter,"Noto Sans Arabic"
 #projects,#workflow{scroll-margin-top:90px}
 @media(max-width:850px){.fp-topbar{flex-wrap:wrap}.fp-top-nav{order:3;width:100%;justify-content:center;margin:0;padding-top:5px;border-top:1px solid #293650}.fp-top-nav a{padding:8px 10px;font-size:9px}}
 @media(max-width:420px){.fp-top-nav{gap:2px}.fp-top-nav a{padding:7px 7px;font-size:8px}.fp-top-nav a span{font-size:11px}}
+
+
+/* Persisted character identity card in the landing showcase */
+.fp-shot-character{height:260px;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 35%,#35456b 0%,#18243b 58%,#0d1422 100%)}
+.fp-shot-character img{width:100%;height:100%;object-fit:contain;object-position:center center;filter:saturate(.94) contrast(1.04)}
+.fp-character-empty{position:relative;z-index:1;display:flex;min-height:100%;width:100%;padding:22px;align-items:center;justify-content:center;flex-direction:column;gap:9px;text-align:center;color:#dfe7f7}
+.fp-character-empty-mark{font-size:30px;color:#a99cff;text-shadow:0 0 22px #8b7cff88}
+.fp-character-empty strong{font-size:13px;font-weight:750}
+.fp-character-empty small{max-width:260px;color:#aab7cd;font-size:11px;line-height:1.7}
+.fp-character-empty a{margin-top:5px;padding:7px 11px;border:1px solid #6d63b8;border-radius:7px;color:#d8d2ff;font-size:11px;text-decoration:none;background:#7466d51c}
+.fp-character-empty a span{margin-inline-start:5px}
