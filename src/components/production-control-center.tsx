@@ -20,7 +20,8 @@ async function api(url: string, init?: RequestInit) {
 export default function ProductionControlCenter({ projectId, onNavigate }: Props) {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [loading, setLoading] = useState(true);
-  const [running, setRunning] = useState<"images" | "audio" | "all" | "">("");
+  const [running, setRunning] = useState<"images" | "audio" | "">("");
+  const [autoPipeline, setAutoPipeline] = useState(false);
   const [paused, setPaused] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -113,8 +114,8 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
   }
 
   async function runAllAvailable() {
-    if(running) return;
-    setError(""); stopRef.current=false; pauseRef.current=false;
+    if(running || autoPipeline) return;
+    setAutoPipeline(true); setError(""); stopRef.current=false; pauseRef.current=false;
     if (!summary?.script.complete) { setError("خاصك تكمل كتابة السكريبت وبناء المشاهد والشخصيات أولاً، ومن بعد نكملو الصور والصوت أوتوماتيكياً."); onNavigate("السكريبت"); return; }
     try {
       await runImages();
@@ -125,7 +126,7 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
       if(stopRef.current) return;
       const after=await refresh();
       if(after.images.complete&&after.audio.complete) { setStatus("اكتملت الصور والتسجيلات. نمرّو دابا للمونتاج وتجميع الفيديو."); onNavigate("مركز الإنتاج"); window.location.assign("/projects/"+projectId+"/editor?autostart=1"); }
-    }
+    } finally { setAutoPipeline(false); }
   }
   function togglePause() { const next=!pauseRef.current; pauseRef.current=next; setPaused(next); setStatus(next?"توقف مؤقتاً بعد المهمة الحالية…":"استكمال الطابور…"); }
   function stopQueue() { stopRef.current=true; pauseRef.current=false; setPaused(false); setStatus("كنوقفو الطابور بعد المهمة الحالية…"); }
@@ -162,7 +163,7 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
         <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center",flexWrap:"wrap"}}><b>التقدم العام للإنتاج</b><b>{overall}%</b></div>
         <div className="progress"><i style={{width:overall+"%"}}/></div>
         <p className="muted" style={{fontSize:12,marginBottom:10}}>نمط المشروع: {s.mode==="automatic"?"أوتوماتيكي":"يدوي"}</p>
-        {s.mode==="automatic"&&<button className="btn" disabled={!!running||rows.every(row=>row.complete)} onClick={()=>void runAllAvailable()}>{running?"جاري تنفيذ المراحل…":"✦ تشغيل / استكمال الإنتاج الأوتوماتيكي"}</button>}
+        {s.mode==="automatic"&&<button className="btn" disabled={!!running||autoPipeline||rows.every(row=>row.complete)} onClick={()=>void runAllAvailable()}>{autoPipeline?"جاري تنفيذ المراحل…":"✦ تشغيل / استكمال الإنتاج الأوتوماتيكي"}</button>}
       </div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(230px,1fr))",gap:10,marginTop:12}}>
         {rows.map(row=><article className="card" key={row.code} style={{margin:0}}>
