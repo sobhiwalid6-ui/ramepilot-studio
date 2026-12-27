@@ -24,7 +24,14 @@ export async function GET(_req: Request, { params }: Context) {
     const completedImages = project.characters.filter(x => characterImages.has(x.id)).length + project.scenes.filter(x => sceneImages.has(x.id)).length;
     const audioCompleted = paragraphs.filter(p => !!p.audioUrl).length;
     const scriptComplete = paragraphs.length > 0 && project.scenes.length > 0;
-    const jobs = await prisma.renderJob.findMany({ where: { projectId }, orderBy: { updatedAt: "desc" }, take: 30, select: { id: true, status: true, progress: true, settings: true, error: true, updatedAt: true } });
+    // Checkpoints are an enhancement, not a prerequisite for showing project progress.
+    // Older production databases may not yet have the RenderJob table available.
+    let jobs: Array<{ id: string; status: string; progress: number; settings: string; error: string | null; updatedAt: Date }> = [];
+    try {
+      jobs = await prisma.renderJob.findMany({ where: { projectId }, orderBy: { updatedAt: "desc" }, take: 30, select: { id: true, status: true, progress: true, settings: true, error: true, updatedAt: true } });
+    } catch (checkpointError) {
+      console.error("Production checkpoint read unavailable; returning project progress without checkpoints", checkpointError);
+    }
     const checkpoints: Record<string, { status: string; progress: number; error: string | null; updatedAt: string }> = {};
     for (const job of jobs) {
       try {
