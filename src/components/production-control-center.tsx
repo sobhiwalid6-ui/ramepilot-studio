@@ -173,7 +173,7 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
           <p className="muted" style={{fontSize:12,marginBottom:5}}>{row.detail}</p>
           <b style={{fontSize:12,color:row.complete?"#9de5c2":row.status==="failed"?"#ffaaaa":row.status==="running"?"#c7b4ff":"#c7cde0"}}>{row.label}</b>
           {row.error&&<p role="alert" style={{fontSize:12,color:"#ffaaaa",margin:"7px 0"}}>سبب التوقف: {row.error}</p>}
-          {!row.complete&&<button className="btn secondary" disabled={!!running} onClick={()=>void launch(row)} style={{width:"100%",marginTop:10}}>{row.status==="failed"?"↻ استكمال المرحلة":row.status==="running"?"متابعة المرحلة":"▶ ابدأ المرحلة"}</button>}
+          {!row.complete&&(s.mode==="manual"||row.status==="failed"||row.status==="running")&&<button className="btn secondary" disabled={!!running||autoPipeline} onClick={()=>void launch(row)} style={{width:"100%",marginTop:10}}>{row.status==="failed"?"↻ استكمال المرحلة":row.status==="running"?"متابعة المرحلة":"▶ ابدأ المرحلة"}</button>}
           {row.href&&<Link className="btn secondary" href={row.href} style={{display:"inline-flex",justifyContent:"center",textDecoration:"none",marginTop:8,width:"100%"}}>فتح استوديو المونتاج</Link>}
         </article>)}
       </div>
