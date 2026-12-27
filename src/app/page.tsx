@@ -2,9 +2,9 @@
 import Link from "next/link";
 
 const characters = [
-  { name: "أريان", role: "البطل الرئيسي", image: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=420&q=85", tone: "violet" },
-  { name: "ليلى", role: "حارسة الأسرار", image: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=420&q=85", tone: "cyan" },
-  { name: "زين", role: "المستشار الحكيم", image: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=420&q=85", tone: "blue" },
+  { name: "أريان", role: "حارس العهد", sigil: "أ", tone: "violet" },
+  { name: "ليلى", role: "سيدة الأسرار", sigil: "ل", tone: "cyan" },
+  { name: "زين", role: "حكيم فاس", sigil: "ز", tone: "blue" },
 ];
 const scenes = [
   { name: "مملكة الظلال", type: "WORLD / ESTABLISHING", image: "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=700&q=85" },
@@ -39,11 +39,12 @@ export default function Home() {
         </div>
         <div className="fp-orbit-stage" aria-label="أمثلة شخصيات خيالية داخل حلقة دائرية">
           <div className="fp-orbit orbit-outer"/><div className="fp-orbit orbit-inner"/><div className="fp-orbit orbit-core"/>
+          <div className="fp-electron electron-one"/><div className="fp-electron electron-two"/><div className="fp-electron electron-three"/>
           <div className="fp-orbit-core"><b>FP</b><small>AI CORE</small><i/></div>
-          <div className="fp-core-module fp-core-story"><span>01</span><b>STORY</b></div>
-          <div className="fp-core-module fp-core-visual"><span>02</span><b>VISUAL</b></div>
-          <div className="fp-core-module fp-core-audio"><span>03</span><b>AUDIO</b></div>
-          <div className="fp-core-module fp-core-cinema"><span>04</span><b>CINEMA</b></div>
+          <div className="fp-core-module fp-core-story"><span>✦</span><b>AI</b></div>
+          <div className="fp-core-module fp-core-visual"><span>▧</span><b>IMAGE</b></div>
+          <div className="fp-core-module fp-core-audio"><span>≋</span><b>AUDIO</b></div>
+          <div className="fp-core-module fp-core-cinema"><span>▶</span><b>VIDEO</b></div>
           <span className="fp-orbit-label label-top">NEURAL PRODUCTION ENGINE</span>
           <span className="fp-orbit-label label-bottom">IDEA → FILM</span>
         </div>
@@ -71,7 +72,7 @@ export default function Home() {
           <div className="fp-example-characters">
             <div className="fp-example-label">CHARACTER IDENTITIES <i/></div>
             <div className="fp-character-row">{characters.map((c,i)=><article className="fp-character-example" key={c.name}>
-              <div className={"fp-character-orb orb-"+i}><img src={c.image} alt={c.name}/></div><strong>{c.name}</strong><small>{c.role}</small>
+              <div className={"fp-character-orb orb-"+i}><div className="fp-moroccan-avatar"><span>{c.sigil}</span><i/></div></div><strong>{c.name}</strong><small>{c.role}</small>
             </article>)}</div>
             <div className="fp-identity-note"><span>✦</span> كل شخصية عندها هوية مرئية مستقلة يمكن الرجوع ليها للحفاظ على نفس الملامح عبر المشاهد.</div>
           </div>
