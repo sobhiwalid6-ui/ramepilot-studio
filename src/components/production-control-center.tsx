@@ -115,8 +115,8 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
 
   async function runAllAvailable() {
     if(running || autoPipeline) return;
-    setAutoPipeline(true); setError(""); stopRef.current=false; pauseRef.current=false;
     if (!summary?.script.complete) { setError("خاصك تكمل كتابة السكريبت وبناء المشاهد والشخصيات أولاً، ومن بعد نكملو الصور والصوت أوتوماتيكياً."); onNavigate("السكريبت"); return; }
+    setAutoPipeline(true); setError(""); stopRef.current=false; pauseRef.current=false;
     try {
       await runImages();
       if(stopRef.current) return;
@@ -125,7 +125,12 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
       await runAudio();
       if(stopRef.current) return;
       const after=await refresh();
-      if(after.images.complete&&after.audio.complete) { setStatus("اكتملت الصور والتسجيلات. نمرّو دابا للمونتاج وتجميع الفيديو."); onNavigate("مركز الإنتاج"); window.location.assign("/projects/"+projectId+"/editor?autostart=1"); }
+      if(after.images.complete&&after.audio.complete) {
+        setStatus("اكتملت الصور والتسجيلات. نمرّو دابا للمونتاج وتجميع الفيديو.");
+        onNavigate("مركز الإنتاج");
+        const montageAlreadyReady = after.checkpoints.montage?.status === "completed";
+        window.location.assign("/projects/"+projectId+"/editor"+(montageAlreadyReady?"":"?autostart=1"));
+      }
     } finally { setAutoPipeline(false); }
   }
   function togglePause() { const next=!pauseRef.current; pauseRef.current=next; setPaused(next); setStatus(next?"توقف مؤقتاً بعد المهمة الحالية…":"استكمال الطابور…"); }
