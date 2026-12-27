@@ -124,7 +124,7 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
       await runAudio();
       if(stopRef.current) return;
       const after=await refresh();
-      if(after.images.complete&&after.audio.complete) { setStatus("اكتملت الصور والتسجيلات. نمرّو دابا للمونتاج وتجميع الفيديو."); onNavigate("مركز الإنتاج"); window.location.assign("/projects/"+projectId+"/editor"); }
+      if(after.images.complete&&after.audio.complete) { setStatus("اكتملت الصور والتسجيلات. نمرّو دابا للمونتاج وتجميع الفيديو."); onNavigate("مركز الإنتاج"); window.location.assign("/projects/"+projectId+"/editor?autostart=1"); }
     }
   }
   function togglePause() { const next=!pauseRef.current; pauseRef.current=next; setPaused(next); setStatus(next?"توقف مؤقتاً بعد المهمة الحالية…":"استكمال الطابور…"); }
