@@ -40,12 +40,12 @@ export default function Home() {
         <div className="fp-orbit-stage" aria-label="أمثلة شخصيات خيالية داخل حلقة دائرية">
           <div className="fp-orbit orbit-outer"/><div className="fp-orbit orbit-inner"/><div className="fp-orbit orbit-core"/>
           <div className="fp-orbit-core"><b>FP</b><small>AI CORE</small><i/></div>
-          {characters.map((c,i)=><article className={"fp-orbit-character fp-orbit-character-"+i} key={c.name}>
-            <div className={"fp-orbit-portrait "+c.tone}><img src={c.image} alt={"صورة توضيحية لشخصية "+c.name}/><span/></div>
-            <strong>{c.name}</strong><small>{c.role}</small>
-          </article>)}
-          <span className="fp-orbit-label label-top">CHARACTER UNIVERSE</span>
-          <span className="fp-orbit-label label-bottom">ONE STORY · MANY WORLDS</span>
+          <div className="fp-core-module fp-core-story"><span>01</span><b>STORY</b></div>
+          <div className="fp-core-module fp-core-visual"><span>02</span><b>VISUAL</b></div>
+          <div className="fp-core-module fp-core-audio"><span>03</span><b>AUDIO</b></div>
+          <div className="fp-core-module fp-core-cinema"><span>04</span><b>CINEMA</b></div>
+          <span className="fp-orbit-label label-top">NEURAL PRODUCTION ENGINE</span>
+          <span className="fp-orbit-label label-bottom">IDEA → FILM</span>
         </div>
       </section>
 
