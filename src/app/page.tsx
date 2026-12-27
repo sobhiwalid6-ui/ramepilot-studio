@@ -140,9 +140,14 @@ export default function Home() {
 
       <main className="fp-main">
         <header className="fp-topbar">
-          <div className="fp-breadcrumb">FramePilot <span>/</span> لوحة التحكم</div>
+          <div className="fp-breadcrumb">FramePilot <span>/</span> AI STUDIO</div>
+          <nav className="fp-top-nav" aria-label="التنقل السريع">
+            <a href="#projects"><span>▤</span> مشاريعي</a>
+            <a href="#overview"><span>◫</span> الإحصائيات</a>
+            <a href="#workflow"><span>⌘</span> مراحل الإنتاج</a>
+          </nav>
           <div className="fp-top-actions">
-            <span className="fp-status"><i /> مساحة العمل</span>
+            <span className="fp-status"><i /> النظام جاهز</span>
             <Link href="/settings/ai" className="fp-icon-link" aria-label="إعدادات الذكاء الاصطناعي" title="إعدادات الذكاء الاصطناعي">⚙</Link>
           </div>
         </header>
@@ -185,13 +190,6 @@ export default function Home() {
           <span>{error || notice}</span>
           {error ? <button onClick={() => void loadProjects()}>إعادة المحاولة</button> : <button onClick={() => setNotice("")} aria-label="إغلاق">×</button>}
         </div>}
-
-        <section className="fp-metrics" aria-label="ملخص المشاريع">
-          <article className="fp-metric"><div className="fp-metric-top"><span>إجمالي المشاريع</span><i><StatIcon name="projects" /></i></div><strong>{loading ? "…" : projects.length}</strong><small>مشاريع محفوظة في مساحة العمل</small></article>
-          <article className="fp-metric"><div className="fp-metric-top"><span>المشاهد</span><i><StatIcon name="scenes" /></i></div><strong>{loading ? "…" : totals.scenes}</strong><small>مشاهد مرتبطة بالمشاريع</small></article>
-          <article className="fp-metric"><div className="fp-metric-top"><span>الشخصيات</span><i><StatIcon name="characters" /></i></div><strong>{loading ? "…" : totals.characters}</strong><small>ملفات شخصيات محفوظة</small></article>
-          <article className="fp-metric fp-metric-note"><div className="fp-metric-top"><span>طريقة العمل</span><i>✦</i></div><strong>منظّمة</strong><small>كل مرحلة مرتبطة بالمشروع ديالها</small></article>
-        </section>
 
         <section className="fp-section" id="projects">
           <div className="fp-section-heading">
@@ -274,6 +272,13 @@ export default function Home() {
             </article>
           </div>
           <p className="fp-showcase-note"><span>✦</span> هاد الصور أمثلة توضيحية للستايل واللقطات، ماشي نتائج مولّدة من مشروعك الحالي. الصور الفعلية كتتولد من وصف المشهد ومراجع الشخصيات داخل مساحة المشروع.</p>
+        </section>
+
+        <section className="fp-metrics" id="overview" aria-label="ملخص المشاريع">
+          <article className="fp-metric"><div className="fp-metric-top"><span>إجمالي المشاريع</span><i><StatIcon name="projects" /></i></div><strong>{loading ? "…" : projects.length}</strong><small>مشاريع محفوظة في مساحة العمل</small></article>
+          <article className="fp-metric"><div className="fp-metric-top"><span>المشاهد</span><i><StatIcon name="scenes" /></i></div><strong>{loading ? "…" : totals.scenes}</strong><small>مشاهد مرتبطة بالمشاريع</small></article>
+          <article className="fp-metric"><div className="fp-metric-top"><span>الشخصيات</span><i><StatIcon name="characters" /></i></div><strong>{loading ? "…" : totals.characters}</strong><small>ملفات شخصيات محفوظة</small></article>
+          <article className="fp-metric"><div className="fp-metric-top"><span>الصور المنجزة</span><i><StatIcon name="images" /></i></div><strong>{loading ? "…" : totals.images}</strong><small>صور محفوظة في مكتبة الوسائط</small></article>
         </section>
 
         <footer className="fp-footer"><span>FramePilot Studio</span><span>مساحة إبداعية منظمة لصناعة القصص المرئية.</span></footer>
