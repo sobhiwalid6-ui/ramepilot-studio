@@ -51,10 +51,18 @@ export default function Home() {
 
       <section className="fp-landing-flow">
         <div className="fp-flow-heading"><span className="fp-live-dot"/> THE PRODUCTION LOOP <strong>رحلة الإنتاج الذكية</strong></div>
-        <div className="fp-flow-track">
-          {["الفكرة","السكريبت","الشخصيات","المشاهد","الصوت","الفيديو"].map((s,i)=><div className="fp-flow-node" key={s}><span>{["✧","▤","◉","▧","≋","▶"][i]}</span><b>{s}</b>{i!==5&&<i/>}</div>)}
+        <div className="fp-flow-track" aria-label="مراحل الإنتاج من الفكرة إلى الفيديو">
+          {[
+            { name: "الفكرة", detail: "وصف المشروع", icon: "✧" },
+            { name: "العقل المركزي", detail: "سكريبت منظم", icon: "◇" },
+            { name: "المشاهد والصور", detail: "عالم بصري", icon: "▧" },
+            { name: "الصوت", detail: "راوي ومؤثرات", icon: "≋" },
+            { name: "الفيديو", detail: "معاينة وتصدير", icon: "▶" },
+          ].map((stage,i)=><div className={"fp-flow-node fp-flow-node-"+i} key={stage.name}>
+            <span>{stage.icon}</span><b>{stage.name}</b><small>{stage.detail}</small>{i!==4&&<i aria-hidden="true"><em/></i>}
+          </div>)}
         </div>
-        <p>كل مرحلة كتسلّم مخرجاتها للمرحلة اللي من بعدها، مع بقاء التحكم الكامل عندك.</p>
+        <p>كل مرحلة كتجهّز مخرجات المرحلة اللي من بعدها، والضوء كيتبع مسار الإنتاج حتى كيوصل للفيديو النهائي — والقرار الأخير ديما عندك.</p>
       </section>
 
       <section className="fp-landing-examples">
