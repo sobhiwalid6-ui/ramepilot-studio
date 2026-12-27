@@ -1,17 +1,6 @@
 "use client";
 import Link from "next/link";
 
-const characters = [
-  { name: "أريان", role: "حارس العهد", sigil: "أ", tone: "violet" },
-  { name: "ليلى", role: "سيدة الأسرار", sigil: "ل", tone: "cyan" },
-  { name: "زين", role: "حكيم فاس", sigil: "ز", tone: "blue" },
-];
-const scenes = [
-  { name: "مملكة الظلال", type: "WORLD / ESTABLISHING", image: "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=700&q=85" },
-  { name: "بوابة النور", type: "CINEMATIC SCENE", image: "https://images.unsplash.com/photo-1519608487953-e999c86e7455?auto=format&fit=crop&w=700&q=85" },
-  { name: "ليلة المواجهة", type: "ACTION / ATMOSPHERE", image: "https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=700&q=85" },
-];
-
 export default function Home() {
   return <div className="fp-landing" dir="rtl">
     <header className="fp-landing-nav">
@@ -64,25 +53,6 @@ export default function Home() {
           </div>)}
         </div>
         <p>كل مرحلة كتجهّز مخرجات المرحلة اللي من بعدها، والضوء كيتبع مسار الإنتاج حتى كيوصل للفيديو النهائي — والقرار الأخير ديما عندك.</p>
-      </section>
-
-      <section className="fp-landing-examples">
-        <div className="fp-examples-heading"><div><span>VISUAL WORLDS / SAMPLE GALLERY</span><h2>شخصيات ومشاهد من عالم واحد</h2><p>أمثلة توضيحية لكيفاش كتتنظم الهوية البصرية والمشاهد داخل المشروع.</p></div><Link href="/workflow">شوف طريقة العمل ←</Link></div>
-        <div className="fp-example-layout">
-          <div className="fp-example-characters">
-            <div className="fp-example-label">CHARACTER IDENTITIES <i/></div>
-            <div className="fp-character-row">{characters.map((c,i)=><article className="fp-character-example" key={c.name}>
-              <div className={"fp-character-orb orb-"+i}><div className="fp-moroccan-avatar"><span>{c.sigil}</span><i/></div></div><strong>{c.name}</strong><small>{c.role}</small>
-            </article>)}</div>
-            <div className="fp-identity-note"><span>✦</span> كل شخصية عندها هوية مرئية مستقلة يمكن الرجوع ليها للحفاظ على نفس الملامح عبر المشاهد.</div>
-          </div>
-          <div className="fp-example-scenes">
-            <div className="fp-example-label">CINEMATIC SCENES <i/></div>
-            <div className="fp-scene-row">{scenes.map((s,i)=><article className="fp-scene-example" key={s.name}>
-              <div className="fp-scene-orb"><img src={s.image} alt={s.name}/><span>0{i+1}</span></div><strong>{s.name}</strong><small>{s.type}</small>
-            </article>)}</div>
-          </div>
-        </div>
       </section>
 
       <footer className="fp-landing-footer"><span>FRAMEPILOT STUDIO</span><span>من الفكرة حتى آخر Frame.</span><Link href="/projects">دخول للاستوديو ↗</Link></footer>
