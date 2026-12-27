@@ -22,7 +22,7 @@ export default function Home() {
           <p>FramePilot هو الاستوديو الذكي اللي كيجمع كتابة القصة، بناء الشخصيات، تصميم المشاهد، الصوت والمونتاج داخل تجربة إنتاج واحدة.</p>
           <div className="fp-landing-actions">
             <Link href="/projects" className="fp-landing-primary">ابدأ مشروعك <span>↗</span></Link>
-            <a href="#production-flow" className="fp-landing-discover">اكتشف مراحل الإنتاج <span>↓</span></a>
+            <a href="#production-details" className="fp-landing-discover">اكتشف مراحل الإنتاج <span>↓</span></a>
           </div>
           <div className="fp-landing-signals"><span><i/> AI-POWERED</span><span><i/> CHARACTER CONSISTENCY</span><span><i/> STORY TO VIDEO</span></div>
         </div>
@@ -55,7 +55,38 @@ export default function Home() {
         <p>كل مرحلة كتجهّز مخرجات المرحلة اللي من بعدها، والضوء كيتبع مسار الإنتاج حتى كيوصل للفيديو النهائي — والقرار الأخير ديما عندك.</p>
       </section>
 
-      <footer className="fp-landing-footer"><span>FRAMEPILOT STUDIO</span><span>من الفكرة حتى آخر Frame.</span><Link href="/projects">دخول للاستوديو ↗</Link></footer>
+
+      <section className="fp-production-details" id="production-details">
+        <div className="fp-details-heading">
+          <span>FROM IDEA TO FINAL FILM</span>
+          <h2>مراحل الإنتاج بالتفصيل</h2>
+          <p>كل مرحلة كتكمّل اللي قبل منها، وتقدر تراجع النتائج وتتحكم فيها قبل ما تدوز للمرحلة الموالية.</p>
+        </div>
+        <div className="fp-details-list">
+          <article className="fp-detail-step">
+            <div className="fp-detail-number">01</div><div className="fp-detail-icon">✧</div>
+            <div className="fp-detail-copy"><h3>الفكرة وتأسيس المشروع</h3><p>كتب الفكرة ديالك وحدد نوع القصة والعالم ديالها. كتكون عندك نقطة انطلاق واضحة للمشروع قبل ما يبدأ بناء الأحداث.</p><small>وصف المشروع · النوع · الملخص الأولي</small></div>
+          </article>
+          <article className="fp-detail-step">
+            <div className="fp-detail-number">02</div><div className="fp-detail-icon">◇</div>
+            <div className="fp-detail-copy"><h3>العقل المركزي والسكريبت</h3><p>تحويل الفكرة إلى قصة منظمة، مع الشخصيات والأحداث وتقسيم النص إلى فقرات قابلة للمراجعة والتعديل وربطها بالمشاهد.</p><small>كتابة القصة · الشخصيات · الفقرات والحوارات</small></div>
+          </article>
+          <article className="fp-detail-step">
+            <div className="fp-detail-number">03</div><div className="fp-detail-icon">▧</div>
+            <div className="fp-detail-copy"><h3>المشاهد والهوية البصرية</h3><p>بناء المشاهد وتوليد الصور المناسبة لكل لقطة، مع استعمال المراجع البصرية للشخصيات باش نحافظو على نفس الهوية خلال القصة.</p><small>تقسيم المشاهد · الصور · استمرارية الشخصيات</small></div>
+          </article>
+          <article className="fp-detail-step">
+            <div className="fp-detail-number">04</div><div className="fp-detail-icon">≋</div>
+            <div className="fp-detail-copy"><h3>الصوت والتعليق</h3><p>اختيار صوت الراوي أو أصوات الشخصيات، وتوليد التسجيلات لكل فقرة مع إمكانية الاستماع وإعادة التسجيل قبل التركيب.</p><small>صوت الراوي · أصوات الشخصيات · المؤثرات</small></div>
+          </article>
+          <article className="fp-detail-step">
+            <div className="fp-detail-number">05</div><div className="fp-detail-icon">▶</div>
+            <div className="fp-detail-copy"><h3>تركيب الفيديو والتصدير</h3><p>جمع المشاهد والصور والتسجيلات في معاينة واحدة، مراجعة النتيجة، ثم تحويل الفيديو النهائي وتحميله بصيغة MP4.</p><small>المعاينة · المونتاج · تصدير MP4</small></div>
+          </article>
+        </div>
+        <div className="fp-details-action"><Link href="/projects" className="fp-landing-primary">ابدأ مشروعك <span>↗</span></Link></div>
+      </section>
+\n      <footer className="fp-landing-footer"><span>FRAMEPILOT STUDIO</span><span>من الفكرة حتى آخر Frame.</span><Link href="/projects">دخول للاستوديو ↗</Link></footer>
     </main>
   </div>;
 }
