@@ -558,3 +558,50 @@ html{scroll-behavior:smooth}
  .fp-detail-number{font-size:11px}
 }
 @media(prefers-reduced-motion:reduce){.fp-detail-step{transition:none}}
+
+
+/* Intelligent production loop: orbital circuit, not a directional arrow */
+.fp-landing-flow{isolation:isolate}
+.fp-flow-track{min-height:285px;padding:18px 4%;margin:18px 0 10px}
+.fp-flow-track:before{
+  inset:42px 8% 42px;
+  clip-path:none;
+  border:1px solid #7770c944;
+  border-radius:50%;
+  background:
+    radial-gradient(ellipse at center,transparent 0 47%,#52dfe51c 47.3% 47.8%,transparent 48.2%),
+    linear-gradient(90deg,transparent,#8a78ff22 20%,#54e8e833 50%,#8a78ff22 80%,transparent);
+  opacity:1;
+  box-shadow:0 0 28px #5c61d51c,inset 0 0 25px #54dce511;
+}
+.fp-flow-track:after{
+  content:"";
+  position:absolute;inset:30px 8% 30px;
+  border-radius:50%;
+  border:1px dashed #5fe5e533;
+  transform:scaleY(.72);
+  pointer-events:none;
+  animation:fp-orbit-breathe 5s ease-in-out infinite;
+}
+.fp-flow-node{z-index:2}
+.fp-flow-node:nth-child(1),.fp-flow-node:nth-child(5){transform:translateY(38px)}
+.fp-flow-node:nth-child(2),.fp-flow-node:nth-child(4){transform:translateY(-18px)}
+.fp-flow-node:nth-child(3){transform:translateY(-42px)}
+.fp-flow-node>span{position:relative;border-radius:50%;width:72px;height:72px;flex-basis:72px;background:radial-gradient(circle at 35% 28%,#292c58,#151a31 72%);border:1px solid #7771d9;box-shadow:0 0 0 6px #7568d51a,0 0 24px #7669df55,inset 0 0 18px #6be6e51a}
+.fp-flow-node:nth-child(odd)>span{border-color:#5bdfe6;box-shadow:0 0 0 6px #52dfe51a,0 0 25px #52dfe644,inset 0 0 18px #52dfe51a}
+.fp-flow-node>b{color:#f0efff;font-weight:700}
+.fp-flow-node>i{top:43%;left:-22%;width:44%;height:2px;background:linear-gradient(90deg,#5be7e900,#5be7e9aa,#9a80ff99);box-shadow:0 0 13px #5be7e977;overflow:visible}
+.fp-flow-node>i em{position:absolute;display:block;left:0;top:-3px;width:9px;height:8px;border-radius:50%;background:#8fffff;box-shadow:0 0 8px 3px #5be7e9,0 0 18px 6px #8975ff88;animation:fp-energy-travel 2.4s linear infinite}
+.fp-flow-node:nth-child(2)>i em{animation-delay:.5s}
+.fp-flow-node:nth-child(3)>i em{animation-delay:1s}
+.fp-flow-node:nth-child(4)>i em{animation-delay:1.5s}
+@keyframes fp-orbit-breathe{0%,100%{opacity:.45;transform:scaleY(.72) scaleX(.98)}50%{opacity:.9;transform:scaleY(.76) scaleX(1.01)}}
+@media(max-width:650px){
+ .fp-flow-track{min-height:0;gap:18px;padding:18px 12px 26px}
+ .fp-flow-track:before{inset:40px 12px auto;height:2px;border:0;border-radius:4px;transform:none;background:linear-gradient(90deg,transparent,#55e6e9aa 18%,#8c76ff 50%,#55e6e9aa 82%,transparent);box-shadow:0 0 14px #56e6e977}
+ .fp-flow-track:after{display:none}
+ .fp-flow-node,.fp-flow-node:nth-child(n){transform:none}
+ .fp-flow-node>span{width:56px;height:56px;flex-basis:56px}
+ .fp-flow-node>i{left:-20px;width:20px;top:28px}
+}
+@media(prefers-reduced-motion:reduce){.fp-flow-track:after{animation:none}.fp-flow-node>i em{animation:none!important}}
