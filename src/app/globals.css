@@ -467,3 +467,27 @@ body{background:#0b1014;color:var(--fp-ink);font-family:Inter,"Noto Sans Arabic"
  .fp-flow-node>small{font-size:9px}
 }
 @media(prefers-reduced-motion:reduce){.fp-electron,.fp-flow-node>i em{animation:none!important}}
+
+
+/* FPai reactor: the four production satellites orbit the central core */
+.fp-orbit-core small{font-size:0!important;letter-spacing:0!important}
+.fp-orbit-core small:after{content:"FPai";font-size:15px;letter-spacing:.18em;color:#c5bdff}
+.fp-core-module{top:50%;right:auto;bottom:auto;left:50%;transform-origin:center;animation:fp-module-orbit 18s linear infinite}
+.fp-core-story{animation-delay:0s}
+.fp-core-visual{animation-delay:-4.5s}
+.fp-core-cinema{animation-delay:-9s}
+.fp-core-audio{animation-delay:-13.5s}
+.fp-core-module:after{display:none}
+@keyframes fp-module-orbit{
+  from{transform:translate(-50%,-50%) rotate(0deg) translateX(198px) rotate(0deg)}
+  to{transform:translate(-50%,-50%) rotate(360deg) translateX(198px) rotate(-360deg)}
+}
+@media(max-width:650px){
+ .fp-core-module{min-width:78px;min-height:44px;padding:7px 9px;gap:5px}
+ .fp-core-module span{width:22px;height:22px;font-size:14px}
+ @keyframes fp-module-orbit{
+  from{transform:translate(-50%,-50%) rotate(0deg) translateX(126px) rotate(0deg)}
+  to{transform:translate(-50%,-50%) rotate(360deg) translateX(126px) rotate(-360deg)}
+ }
+}
+@media(prefers-reduced-motion:reduce){.fp-core-module{animation:none!important}}
