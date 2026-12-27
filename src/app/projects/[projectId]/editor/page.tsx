@@ -186,6 +186,7 @@ export default function VideoEditorPage() {
       setStatus("وجدنا ترتيب تلقائي لـ "+next.length+" مشهد. "+(missing ? missing+" مشهد خاصو صورة. " : "الصور مربوطة. ")+(noAudio ? noAudio+" فقرة مازال ما عندهاش تسجيل صوتي." : "التسجيلات المتوفرة مربوطة."));
       return next;
     } catch (e) {
+      void reportProductionStage(projectId, "montage", "fail", e instanceof Error ? e.message : "تعذر تجهيز المونتاج التلقائي");
       setError(e instanceof Error ? e.message : "تعذر تجهيز المونتاج التلقائي");
       return null;
     } finally {
