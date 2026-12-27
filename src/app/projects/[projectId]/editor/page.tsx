@@ -13,7 +13,7 @@ type Clip = { sceneId: string; imageId: string; paragraphIds: string[]; duration
 type DecodedAudio = { paragraphId: string; buffer: AudioBuffer };
 type FFmpegInstance = import("@ffmpeg/ffmpeg").FFmpeg;
 
-async function reportProductionStage(projectId: string, stage: "montage" | "export", action: "fail" | "complete", error?: string, progress?: number) {
+async function reportProductionStage(projectId: string, stage: "montage" | "export", action: "start" | "fail" | "complete", error?: string, progress?: number) {
   try { await fetch("/api/projects/" + projectId + "/production", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stage, action, error, progress }) }); } catch {}
 }
 
@@ -81,6 +81,7 @@ export default function VideoEditorPage() {
   const [fps, setFps] = useState<24 | 30>(30);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const cancelRef = useRef(false);
+  const autoStartedRef = useRef(false);
   const ffmpegRef = useRef<FFmpegInstance | null>(null);
 
   const paragraphs = useMemo(() => scripts.flatMap(script => script.paragraphs || []).sort((a,b)=>a.order-b.order), [scripts]);
@@ -132,6 +133,14 @@ export default function VideoEditorPage() {
     }).catch(() => {});
     return () => { active = false; };
   }, [projectId]);
+
+  useEffect(() => {
+    if (!loading && project && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("autostart") === "1" && !autoStartedRef.current) {
+      autoStartedRef.current = true;
+      window.history.replaceState({}, "", window.location.pathname);
+      void runAutomaticProduction();
+    }
+  }, [loading, project]);
 
   const autoAssemble = useCallback(async () => {
     if (!project) return null;
@@ -309,6 +318,7 @@ export default function VideoEditorPage() {
       setError("المونتاج التلقائي لقى مشاهد بلا صور. ولد أو اختار صورة لكل مشهد.");
       return;
     }
+    await reportProductionStage(projectId, "montage", "start", undefined, 0);
     setRendering(true);
     cancelRef.current = false;
     setError("");
@@ -498,6 +508,7 @@ export default function VideoEditorPage() {
     if (!blob || converting || rendering) return;
     setError("");
     try {
+      await reportProductionStage(projectId, "export", "start", undefined, 0);
       await convertAndDownloadMp4(blob, safeName(project?.title || "framepilot-story") + ".mp4");
       await reportProductionStage(projectId, "export", "complete", undefined, 100);
       setPreviewDownloadPending(true);
