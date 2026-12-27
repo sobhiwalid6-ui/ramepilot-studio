@@ -41,8 +41,8 @@ export default function ProductionControlCenter({ projectId }: Props) {
     { code: "02", title: "تقسيم القصة وبناء العالم", detail: s.script.scenes + " مشهد · " + s.script.characters + " شخصية", value: s.script.complete ? 100 : 0, state: s.script.complete ? "مكتملة" : "في الانتظار" },
     { code: "03", title: "توليد الصور", detail: s.images.completed + " / " + s.images.expected + " صورة محفوظة", value: s.images.percent, state: s.images.complete ? "مكتملة" : s.images.completed ? "متوقفة / غير مكتملة" : "في الانتظار" },
     { code: "04", title: "التسجيل الصوتي", detail: s.audio.completed + " / " + s.audio.expected + " مقطع صوتي", value: s.audio.percent, state: s.audio.complete ? "مكتملة" : s.audio.completed ? "متوقفة / غير مكتملة" : "في الانتظار" },
-    { code: "05", title: "المونتاج وتجميع الفيديو", detail: "استوديو المونتاج متاح: ترتيب المشاهد، ربط الصور والتسجيلات، المعاينة الكاملة وتجميع الفيديو.", value: 100, state: "متاحة — افتح الاستوديو لإكمال أو تعديل المونتاج", href: "/projects/" + projectId + "/editor", action: "فتح استوديو المونتاج" },
-    { code: "06", title: "تصدير الفيديو MP4", detail: "تحويل الفيديو المركّب إلى MP4 وتحميل النسخة النهائية من داخل استوديو المونتاج.", value: 100, state: "متاحة داخل استوديو المونتاج — التصدير يبدأ بعد تجهيز المعاينة", href: "/projects/" + projectId + "/editor", action: "فتح التصدير" },
+    { code: "05", title: "المونتاج وتجميع الفيديو", detail: "استوديو المونتاج متاح لترتيب المشاهد وربط الصور والتسجيلات وإنشاء المعاينة وتجميع الفيديو.", value: 0, state: "جاهزة للاستخدام — افتح الاستوديو لمعرفة حالة مونتاج هذا المشروع", href: "/projects/" + projectId + "/editor", action: "فتح استوديو المونتاج" },
+    { code: "06", title: "تصدير الفيديو MP4", detail: "تحويل الفيديو المركّب إلى MP4 وتحميل النسخة النهائية من داخل استوديو المونتاج.", value: 0, state: "أداة التصدير متاحة — تظهر حالة التحويل والتقدم داخل الاستوديو", href: "/projects/" + projectId + "/editor", action: "فتح التصدير" },
   ] : [];
   const overall = s ? Math.round((s.script.percent + s.images.percent + s.audio.percent) / 3) : 0;
   return <section className="card">
