@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import ProductionControlCenter from "@/components/production-control-center";
 import WorkspaceWorkflow from "@/components/workspace-workflow";
@@ -51,7 +52,7 @@ export default function ProjectWorkspace(){
  async function changeProductionMode(mode:"manual"|"automatic"){if(modeSaving||mode===productionMode)return;setModeSaving(true);setError("");try{await request("/api/projects/"+id+"/production",{method:"PATCH",body:JSON.stringify({mode})});setProductionMode(mode);setMessage(mode==="automatic"?"تم تفعيل التحكم الأوتوماتيكي للمشروع.":"تم تفعيل التحكم اليدوي للمشروع.");}catch(e){setError(e instanceof Error?e.message:"تعذر تغيير نمط التحكم");}finally{setModeSaving(false);}}
  if(!project&&!error)return <main className="main"><p className="muted">جاري تحميل المشروع…</p></main>;
  return <main className="main" style={{maxWidth:1480}}>
- <a className="btn secondary" href="/projects" style={{display:"inline-flex",textDecoration:"none"}}>← العودة للمشاريع</a>
+ <Link className="btn secondary" href="/projects" style={{display:"inline-flex",textDecoration:"none"}}>← العودة للمشاريع</Link>
  {error&&<div className="card" style={{marginTop:14,color:"#ffaaaa"}}>{error}</div>}
  {message&&<div className="card" style={{marginTop:14,color:"#a9e6bd"}}>{message}</div>}{imageQueueStatus&&<div className="card" style={{marginTop:10}}><b>التوليد التلقائي للصور</b><p className="muted">{imageQueueStatus} صورة تمت معالجتها من الطابور.</p></div>}
  {project&&<><header className="top" style={{marginTop:20}}><div><div className="eyebrow">FramePilot / مساحة المشروع</div><h1 className="h1">{project.title}</h1><div className="muted">{project.kind} · {project.scenes.length} مشاهد · {project.characters.length} شخصيات</div></div><button className="btn" onClick={()=>router.push("/projects/"+id+"/editor")}>فتح استوديو المونتاج</button></header>
