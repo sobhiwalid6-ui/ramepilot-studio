@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 type Summary = {
@@ -40,8 +41,8 @@ export default function ProductionControlCenter({ projectId }: Props) {
     { code: "02", title: "تقسيم القصة وبناء العالم", detail: s.script.scenes + " مشهد · " + s.script.characters + " شخصية", value: s.script.complete ? 100 : 0, state: s.script.complete ? "مكتملة" : "في الانتظار" },
     { code: "03", title: "توليد الصور", detail: s.images.completed + " / " + s.images.expected + " صورة محفوظة", value: s.images.percent, state: s.images.complete ? "مكتملة" : s.images.completed ? "متوقفة / غير مكتملة" : "في الانتظار" },
     { code: "04", title: "التسجيل الصوتي", detail: s.audio.completed + " / " + s.audio.expected + " مقطع صوتي", value: s.audio.percent, state: s.audio.complete ? "مكتملة" : s.audio.completed ? "متوقفة / غير مكتملة" : "في الانتظار" },
-    { code: "05", title: "المونتاج وتجميع الفيديو", detail: "تتبع حالة استوديو المونتاج", value: 0, state: "بانتظار اكتمال الوسائط" },
-    { code: "06", title: "تصدير الفيديو", detail: "إخراج النسخة النهائية MP4", value: 0, state: "لم يبدأ بعد" },
+    { code: "05", title: "المونتاج وتجميع الفيديو", detail: "استوديو المونتاج متاح: ترتيب المشاهد، ربط الصور والتسجيلات، المعاينة الكاملة وتجميع الفيديو.", value: 100, state: "متاحة — افتح الاستوديو لإكمال أو تعديل المونتاج", href: "/projects/" + projectId + "/editor", action: "فتح استوديو المونتاج" },
+    { code: "06", title: "تصدير الفيديو MP4", detail: "تحويل الفيديو المركّب إلى MP4 وتحميل النسخة النهائية من داخل استوديو المونتاج.", value: 100, state: "متاحة داخل استوديو المونتاج — التصدير يبدأ بعد تجهيز المعاينة", href: "/projects/" + projectId + "/editor", action: "فتح التصدير" },
   ] : [];
   const overall = s ? Math.round((s.script.percent + s.images.percent + s.audio.percent) / 3) : 0;
   return <section className="card">
@@ -63,6 +64,7 @@ export default function ProductionControlCenter({ projectId }: Props) {
           <div className="progress"><i style={{width:row.value+"%"}}/></div>
           <p className="muted" style={{fontSize:12,marginBottom:5}}>{row.detail}</p>
           <b style={{fontSize:12,color:row.value===100?"#9de5c2":"#c7cde0"}}>{row.state}</b>
+          {"href" in row && row.href && <Link className="btn secondary" href={row.href} style={{display:"inline-flex",justifyContent:"center",textDecoration:"none",marginTop:10,width:"100%"}}>{row.action}</Link>}
         </article>)}
       </div>
     </>}
