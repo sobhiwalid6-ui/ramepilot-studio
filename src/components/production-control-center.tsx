@@ -163,7 +163,6 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
         <div className="progress"><i style={{width:overall+"%"}}/></div>
         <p className="muted" style={{fontSize:12,marginBottom:10}}>نمط المشروع: {s.mode==="automatic"?"أوتوماتيكي":"يدوي"}</p>
         {s.mode==="automatic"&&<button className="btn" disabled={!!running||rows.every(row=>row.complete)} onClick={()=>void runAllAvailable()}>{running?"جاري تنفيذ المراحل…":"✦ تشغيل / استكمال الإنتاج الأوتوماتيكي"}</button>}
-        {!!running&&<div style={{marginTop:10}}><p className="muted" role="status">{status}</p><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button className="btn secondary" onClick={togglePause}>{paused?"استكمال الطابور":"إيقاف مؤقت"}</button><button className="btn secondary" onClick={stopQueue}>إيقاف بعد المهمة الحالية</button></div></div>}
       </div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(230px,1fr))",gap:10,marginTop:12}}>
         {rows.map(row=><article className="card" key={row.code} style={{margin:0}}>
@@ -177,6 +176,7 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
           {row.href&&<Link className="btn secondary" href={row.href} style={{display:"inline-flex",justifyContent:"center",textDecoration:"none",marginTop:8,width:"100%"}}>فتح استوديو المونتاج</Link>}
         </article>)}
       </div>
+      {!!running&&<div className="card" style={{marginTop:12}}><p className="muted" role="status">{status}</p><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button className="btn secondary" onClick={togglePause}>{paused?"استكمال الطابور":"إيقاف مؤقت"}</button><button className="btn secondary" onClick={stopQueue}>إيقاف بعد المهمة الحالية</button></div></div>}
       {audioProgress&&<p className="muted" style={{fontSize:12}}>الصوت: {audioProgress.done} / {audioProgress.total} · فشل: {audioProgress.failed}{audioProgress.current?" · الفقرة الحالية "+audioProgress.current:""}</p>}
     </>}
     {status&&!running&&<p className="muted" role="status" style={{marginTop:12}}>{status}</p>}
