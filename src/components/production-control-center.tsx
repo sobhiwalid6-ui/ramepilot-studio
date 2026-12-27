@@ -114,7 +114,8 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
 
   async function runAllAvailable() {
     if(running) return;
-    setError(""); setRunning("all"); stopRef.current=false; pauseRef.current=false;
+    setError(""); stopRef.current=false; pauseRef.current=false;
+    if (!summary?.script.complete) { setError("خاصك تكمل كتابة السكريبت وبناء المشاهد والشخصيات أولاً، ومن بعد نكملو الصور والصوت أوتوماتيكياً."); onNavigate("السكريبت"); return; }
     try {
       await runImages();
       if(stopRef.current) return;
@@ -124,7 +125,7 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
       if(stopRef.current) return;
       const after=await refresh();
       if(after.images.complete&&after.audio.complete) { setStatus("اكتملت الصور والتسجيلات. نمرّو دابا للمونتاج وتجميع الفيديو."); onNavigate("مركز الإنتاج"); window.location.assign("/projects/"+projectId+"/editor"); }
-    } finally { setRunning(""); }
+    }
   }
   function togglePause() { const next=!pauseRef.current; pauseRef.current=next; setPaused(next); setStatus(next?"توقف مؤقتاً بعد المهمة الحالية…":"استكمال الطابور…"); }
   function stopQueue() { stopRef.current=true; pauseRef.current=false; setPaused(false); setStatus("كنوقفو الطابور بعد المهمة الحالية…"); }
