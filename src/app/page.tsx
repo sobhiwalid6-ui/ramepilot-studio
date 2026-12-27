@@ -234,6 +234,48 @@ export default function Home() {
           <p className="fp-workflow-footnote">الأتمتة كتسرّع العمل وتربط المراحل، وأنت كتبقى المتحكم فكل قرار ومخرج قبل الانتقال للمرحلة التالية.</p>
         </section>
 
+        <section className="fp-section fp-showcase-section" id="cinematic-showcase">
+          <div className="fp-section-heading fp-showcase-heading">
+            <div>
+              <div className="fp-kicker">CINEMATIC OUTPUT / VISUAL PREVIEW</div>
+              <h2>من السكريبت إلى لقطات سينمائية</h2>
+              <p>هكذا يمكن أن تتحول لحظة مكتوبة إلى لغة بصرية: عالم، شخصية، حركة، ثم لقطة نهائية جاهزة للمونتاج.</p>
+            </div>
+            <span className="fp-showcase-live"><i/> VISUAL EXAMPLES</span>
+          </div>
+          <div className="fp-showcase-grid">
+            <article className="fp-shot-card fp-shot-wide">
+              <div className="fp-shot-image fp-shot-world">
+                <img src="https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1400&q=85" alt="مشهد سينمائي واسع لجبال ضبابية وعالم خيالي" loading="lazy"/>
+                <span className="fp-shot-frame">FRAME 001</span><span className="fp-shot-tag">ESTABLISHING SHOT</span>
+              </div>
+              <div className="fp-shot-info"><div><small>01 / WORLD BUILDING</small><h3>بناء العالم</h3><p>لقطة واسعة كتعرّف المشاهد بالمكان والأجواء قبل بداية الحدث.</p></div><span className="fp-shot-spec">WIDE · 24MM</span></div>
+            </article>
+            <article className="fp-shot-card">
+              <div className="fp-shot-image fp-shot-character">
+                <img src="https://images.unsplash.com/photo-1519608487953-e999c86e7455?auto=format&fit=crop&w=1000&q=85" alt="سماء ليلية درامية بإضاءة سينمائية" loading="lazy"/>
+                <span className="fp-shot-frame">FRAME 014</span><span className="fp-shot-tag">MOOD & LIGHT</span>
+              </div>
+              <div className="fp-shot-info"><div><small>02 / CHARACTER LOOK</small><h3>هوية الشخصية</h3><p>مرجع بصري كيساعد على تثبيت الجو والهوية.</p></div><span className="fp-shot-spec">PORTRAIT</span></div>
+            </article>
+            <article className="fp-shot-card">
+              <div className="fp-shot-image fp-shot-action">
+                <img src="https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=1000&q=85" alt="مشهد سماوي مليء بالنجوم والألوان الدرامية" loading="lazy"/>
+                <span className="fp-shot-frame">FRAME 028</span><span className="fp-shot-tag">ATMOSPHERIC SHOT</span>
+              </div>
+              <div className="fp-shot-info"><div><small>03 / ACTION & ATMOSPHERE</small><h3>الحركة والأجواء</h3><p>لقطات كتزيد الإحساس بالإيقاع والتوتر داخل القصة.</p></div><span className="fp-shot-spec">DYNAMIC</span></div>
+            </article>
+            <article className="fp-shot-card fp-shot-wide">
+              <div className="fp-shot-image fp-shot-final">
+                <img src="https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1400&q=85" alt="منظر سينمائي واسع بإضاءة ذهبية عند الغروب" loading="lazy"/>
+                <span className="fp-shot-frame">FRAME 042</span><span className="fp-shot-tag">FINAL CINEMATIC FRAME</span>
+              </div>
+              <div className="fp-shot-info"><div><small>04 / FINAL COMPOSITION</small><h3>اللقطة النهائية</h3><p>تكوين بصري متوازن كيمهّد للانتقال إلى الصوت والمونتاج.</p></div><span className="fp-shot-spec">CINEMATIC</span></div>
+            </article>
+          </div>
+          <p className="fp-showcase-note"><span>✦</span> هاد الصور أمثلة توضيحية للستايل واللقطات، ماشي نتائج مولّدة من مشروعك الحالي. الصور الفعلية كتتولد من وصف المشهد ومراجع الشخصيات داخل مساحة المشروع.</p>
+        </section>
+
         <footer className="fp-footer"><span>FramePilot Studio</span><span>مساحة إبداعية منظمة لصناعة القصص المرئية.</span></footer>
       </main>
 
