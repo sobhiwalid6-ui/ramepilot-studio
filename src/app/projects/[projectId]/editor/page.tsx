@@ -13,6 +13,10 @@ type Clip = { sceneId: string; imageId: string; paragraphIds: string[]; duration
 type DecodedAudio = { paragraphId: string; buffer: AudioBuffer };
 type FFmpegInstance = import("@ffmpeg/ffmpeg").FFmpeg;
 
+async function reportProductionStage(projectId: string, stage: "montage" | "export", action: "fail" | "complete", error?: string, progress?: number) {
+  try { await fetch("/api/projects/" + projectId + "/production", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stage, action, error, progress }) }); } catch {}
+}
+
 async function readJson(url: string) {
   const response = await fetch(url, { cache: "no-store" });
   const data = await response.json();
@@ -419,6 +423,7 @@ export default function VideoEditorPage() {
         setPreviewVideoUrl(URL.createObjectURL(blob));
         setPreviewVideoReady(true);
         setPreviewDownloadPending(false);
+        await reportProductionStage(projectId, "montage", "complete", undefined, 100);
         try { await saveLocalPreview(projectId, blob); setStatus("وجد الفيديو وتحفظ فهاد الجهاز. تقدر تدير Actualiser وترجع تكمل."); }
         catch { setStatus("وجد الفيديو للمعاينة، ولكن تعذر حفظ نسخة دائمة في المتصفح."); }
       } else {
@@ -464,10 +469,12 @@ export default function VideoEditorPage() {
         setPreviewVideoUrl(URL.createObjectURL(blob));
         setPreviewVideoReady(true);
         setPreviewDownloadPending(false);
+        await reportProductionStage(projectId, "montage", "complete", undefined, 100);
         try { await saveLocalPreview(projectId, blob); setStatus("وجد الفيديو وتحفظ فهاد الجهاز. تقدر ترجع ليه حتى من بعد Actualiser."); }
         catch { setStatus("وجد الفيديو للمعاينة، ولكن تعذر حفظ نسخة دائمة في المتصفح."); }
       }
     } catch(e) {
+      void reportProductionStage(projectId, "montage", "fail", e instanceof Error ? e.message : "تعذر تركيب فيديو المعاينة", renderProgress);
       setError(e instanceof Error?e.message:"تعذر تركيب فيديو المعاينة");
       setStatus("");
     } finally {
@@ -492,9 +499,11 @@ export default function VideoEditorPage() {
     setError("");
     try {
       await convertAndDownloadMp4(blob, safeName(project?.title || "framepilot-story") + ".mp4");
+      await reportProductionStage(projectId, "export", "complete", undefined, 100);
       setPreviewDownloadPending(true);
       setStatus("بدأ تحميل MP4. منين تتأكد أنه وصل للتنزيلات، ضغط على زر حذف المعاينة باش نفرغو المساحة.");
     } catch (e) {
+      void reportProductionStage(projectId, "export", "fail", e instanceof Error ? e.message : "تعذر تحويل فيديو المعاينة إلى MP4", conversionProgress);
       setError(e instanceof Error ? e.message : "تعذر تحويل فيديو المعاينة إلى MP4");
       setStatus("");
     }
