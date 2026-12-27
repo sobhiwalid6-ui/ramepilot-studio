@@ -40,8 +40,8 @@ export default function Home() {
         <div className="fp-orbit-stage" aria-label="أمثلة شخصيات خيالية داخل حلقة دائرية">
           <div className="fp-orbit orbit-outer"/><div className="fp-orbit orbit-inner"/><div className="fp-orbit orbit-core"/>
           <div className="fp-electron electron-one"/><div className="fp-electron electron-two"/><div className="fp-electron electron-three"/>
-          <div className="fp-orbit-core"><b>FP</b><small>AI CORE</small><i/></div>
-          <div className="fp-core-module fp-core-story"><span>✦</span><b>AI</b></div>
+          <div className="fp-orbit-core"><b>FP</b><small>FPai</small><i/></div>
+          <div className="fp-core-module fp-core-story"><span>✦</span><b>SCRIPT</b></div>
           <div className="fp-core-module fp-core-visual"><span>▧</span><b>IMAGE</b></div>
           <div className="fp-core-module fp-core-audio"><span>≋</span><b>AUDIO</b></div>
           <div className="fp-core-module fp-core-cinema"><span>▶</span><b>VIDEO</b></div>
