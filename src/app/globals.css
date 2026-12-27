@@ -520,3 +520,12 @@ body{background:#0b1014;color:var(--fp-ink);font-family:Inter,"Noto Sans Arabic"
  .fp-flow-node>small{font-size:9px}
 }
 @media(prefers-reduced-motion:reduce){.fp-flow-node>i em{animation:none!important}}
+
+
+/* Discover stages is a lightweight scroll cue, not a second CTA button */
+.fp-landing-discover{display:inline-flex;align-items:center;gap:10px;margin-top:23px;padding:0;border:0;background:transparent;color:#c7c1ff;text-decoration:none;font-size:13px;font-weight:600;transition:color .2s,gap .2s}
+.fp-landing-discover span{display:inline-grid;place-items:center;width:27px;height:27px;border:1px solid #7770c9;border-radius:50%;color:#65e7e8;box-shadow:0 0 16px #5ce4e733}
+.fp-landing-discover:hover{color:#67e6e8;gap:15px}
+.fp-landing-flow{scroll-margin-top:24px}
+html{scroll-behavior:smooth}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
