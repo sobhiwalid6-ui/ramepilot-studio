@@ -380,3 +380,30 @@ body{background:#0b1014;color:var(--fp-ink);font-family:Inter,"Noto Sans Arabic"
  .fp-flow-node>small{font-size:8px}
 }
 @media(prefers-reduced-motion:reduce){.fp-flow-node>i em,.fp-flow-node>span{animation:none!important}}
+
+
+/* Central AI core with four connected production modules */
+.fp-orbit-stage{min-width:0}
+.fp-core-module{position:absolute;z-index:4;display:flex;align-items:center;gap:8px;padding:10px 13px;border:1px solid #6570a0;border-radius:13px;background:linear-gradient(145deg,#19223bF2,#11172bf2);box-shadow:0 8px 28px #0005,0 0 18px #7762ff24;color:#dfe4ff;font-size:10px;letter-spacing:.1em;backdrop-filter:blur(10px)}
+.fp-core-module span{display:grid;place-items:center;width:25px;height:25px;border-radius:8px;background:#7962d833;color:#c3b5ff;font-size:9px;font-weight:800}
+.fp-core-module:after{content:"";position:absolute;width:5px;height:5px;border-radius:50%;background:#6bf4e9;box-shadow:0 0 12px #6bf4e9}
+.fp-core-story{top:19%;left:7%}.fp-core-visual{top:19%;right:7%}.fp-core-audio{bottom:20%;left:7%}.fp-core-cinema{bottom:20%;right:7%}
+.fp-core-story:after,.fp-core-audio:after{right:-3px}.fp-core-visual:after,.fp-core-cinema:after{left:-3px}
+.fp-orbit-stage .orbit-outer{width:min(500px,92%)}.fp-orbit-stage .orbit-inner{width:min(355px,68%)}
+.fp-orbit-stage .label-top{top:5%}.fp-orbit-stage .label-bottom{bottom:5%}
+.fp-landing,.fp-landing main,.fp-landing-hero,.fp-landing-flow,.fp-landing-examples{max-width:100%;min-width:0}
+.fp-landing{overflow-x:clip}
+.fp-landing-copy,.fp-landing-copy>p,.fp-landing-nav nav,.fp-example-layout{min-width:0}
+@media(max-width:650px){
+ .fp-orbit-stage{height:355px;transform:none;margin:0 -8px}
+ .fp-core-module{padding:7px 9px;gap:5px;font-size:8px;border-radius:10px}
+ .fp-core-module span{width:21px;height:21px;font-size:8px}
+ .fp-core-story{top:18%;left:1%}.fp-core-visual{top:18%;right:1%}
+ .fp-core-audio{bottom:18%;left:1%}.fp-core-cinema{bottom:18%;right:1%}
+ .fp-orbit-core{width:105px;height:105px}
+ .fp-orbit-stage .orbit-outer{width:285px}.fp-orbit-stage .orbit-inner{width:210px}
+ .fp-orbit-stage .label-top,.fp-orbit-stage .label-bottom{font-size:6px}
+ .fp-landing-copy h1{overflow-wrap:anywhere}
+ .fp-landing-nav nav{overflow-x:auto;white-space:nowrap}
+ .fp-landing-nav nav a{flex:0 0 auto}
+}
