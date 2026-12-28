@@ -15,9 +15,12 @@ export async function GET(req: Request, { params }: Context) {
   try {
     const paragraph = await prisma.scriptParagraph.findFirst({
       where: { id: paragraphId, scriptId, script: { projectId } },
-      select: { id: true, audioUrl: true, text: true }
+      select: { id: true, audioUrl: true, text: true, status: true }
     });
     if (!paragraph) return NextResponse.json({ error: "الفقرة غير موجودة." }, { status: 404 });
+    if (paragraph.status !== "manus_pending:" + taskId) {
+      return NextResponse.json({ error: "مهمة Manus لا تطابق عملية الصوت الحالية لهذه الفقرة." }, { status: 409 });
+    }
     const result = await getManusAudioTaskResult(taskId);
     if (result.status !== "completed") return NextResponse.json({ ok: true, ...result });
     await prisma.scriptParagraph.update({ where: { id: paragraphId }, data: { audioUrl: result.audioUrl, status: "recorded" } });
@@ -31,6 +34,7 @@ export async function GET(req: Request, { params }: Context) {
     return NextResponse.json({ ok: true, status: "completed", audioUrl: result.audioUrl, bytes: result.bytes, mimeType: result.mimeType, provider: "manus" });
   } catch (error) {
     console.error("FramePilot Manus audio status error", error);
+    await prisma.scriptParagraph.updateMany({ where: { id: paragraphId, status: "manus_pending:" + taskId }, data: { status: "manus_failed" } }).catch(() => undefined);
     return NextResponse.json({ error: error instanceof Error ? error.message : "تعذر جلب نتيجة صوت Manus." }, { status: 502 });
   }
 }
