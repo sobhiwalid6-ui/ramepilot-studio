@@ -197,13 +197,12 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
         <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center",flexWrap:"wrap"}}><b>التقدم العام للإنتاج</b><b>{overall}%</b></div>
         <div className="progress"><i style={{width:overall+"%"}}/></div>
         <p className="muted" style={{fontSize:12,marginBottom:10}}>نمط المشروع: {s.mode==="automatic"?"أوتوماتيكي":"يدوي"} · التقدم حتى جاهزية المعاينة؛ تصدير MP4 مرحلة مستقلة.</p>
-        {s.mode==="automatic"&&<button className="btn" disabled={!!running||autoPipeline||montageRunnerActive||rows.every(row=>row.complete)} onClick={()=>void runAllAvailable()}>{montageRunnerActive?"جاري تجميع المعاينة…":autoPipeline?"جاري تنفيذ المراحل…":"✦ تشغيل / استكمال الإنتاج الأوتوماتيكي"}</button>}</div>
+        {s.mode==="automatic"&&<button className="btn" disabled={!!running||autoPipeline||montageRunnerActive||productionRows.every(row=>row.complete)} onClick={()=>void runAllAvailable()}>{montageRunnerActive?"جاري تجميع المعاينة…":autoPipeline?"جاري تنفيذ المراحل…":"✦ تشغيل / استكمال الإنتاج الأوتوماتيكي"}</button>}</div>
       {montageRunnerActive&&<div className="card" style={{marginTop:12,background:"#0d121a"}}>
         <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center"}}><b>تجميع الفيديو للمعاينة</b><b>{montageProgress}%</b></div>
         <div className="progress"><i style={{width:montageProgress+"%"}}/></div>
         <p className="muted" role="status" style={{fontSize:12,marginBottom:0}}>المحرّك كيركب المشاهد والصوت فخلفية هاد الصفحة. ما تحتاجش تفتح استوديو المونتاج أو تخرج من هنا.</p>
       </div>}
-      </div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(230px,1fr))",gap:10,marginTop:12}}>
         {rows.map(row=><article className="card" key={row.code} style={{margin:0}}>
           <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center"}}><span className="eyebrow">STAGE {row.code}</span><b style={{fontSize:18}}>{row.value}%</b></div>
