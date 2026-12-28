@@ -18,6 +18,9 @@ export async function GET(req: Request, { params }: Context) {
       select: { id: true, audioUrl: true, text: true, status: true }
     });
     if (!paragraph) return NextResponse.json({ error: "الفقرة غير موجودة." }, { status: 404 });
+    if (paragraph.status === "recorded" && paragraph.audioUrl) {
+      return NextResponse.json({ ok: true, status: "completed", audioUrl: paragraph.audioUrl, provider: "manus", alreadySaved: true });
+    }
     if (paragraph.status !== "manus_pending:" + taskId) {
       return NextResponse.json({ error: "مهمة Manus لا تطابق عملية الصوت الحالية لهذه الفقرة." }, { status: 409 });
     }
