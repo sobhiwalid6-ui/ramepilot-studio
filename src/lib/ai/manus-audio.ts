@@ -6,6 +6,10 @@ type ManusMessage = {
   status_update?: { agent_status?: string };
   error_message?: { content?: string };
 };
+type ManusApiError = { message?: string };
+type ManusTask = { status?: string; has_running_background_jobs?: boolean };
+type ManusMessagesResponse = { ok?: boolean; error?: ManusApiError; messages?: ManusMessage[] };
+type ManusTaskDetailResponse = { ok?: boolean; error?: ManusApiError; task?: ManusTask };
 export const SHARED_NARRATOR_PROMPT = "Adult male narrator voice, low and deep, warm and smooth. Language: Modern Standard Arabic (ar-001). Style: warm, cinematic, restrained, moderately brisk. Medium pace leaning slightly brisk. Clear pronunciation and precise Arabic articulation, calm and dignified tone, natural pauses after punctuation. No exaggeration, no sound effects. Maintain one consistent narrator identity, pitch, and timbre across every paragraph; vary only subtle expression to fit the story.";
 export const MANUS_NARRATOR_PROMPT = SHARED_NARRATOR_PROMPT;
 
@@ -61,7 +65,8 @@ export async function getManusAudioTaskResult(taskId: string) {
     })
   ]);
   const [messagesData, detailData] = await Promise.all([
-    messagesResponse.json().catch(() => null), detailResponse.json().catch(() => null)
+    messagesResponse.json().catch(() => null) as Promise<ManusMessagesResponse | null>,
+    detailResponse.json().catch(() => null) as Promise<ManusTaskDetailResponse | null>
   ]);
   if (!messagesResponse.ok || !messagesData?.ok) throw new Error(messagesData?.error?.message || "تعذر قراءة نتيجة مهمة Manus.");
   if (!detailResponse.ok || !detailData?.ok) throw new Error(detailData?.error?.message || "تعذر قراءة حالة مهمة Manus.");
