@@ -1,4 +1,11 @@
 const MANUS_API = "https://api.manus.ai/v2";
+type ManusAttachment = { filename?: string; content_type?: string; url?: string };
+type ManusMessage = {
+  type?: string;
+  assistant_message?: { attachments?: ManusAttachment[]; delivery_kind?: string; content?: string };
+  status_update?: { agent_status?: string };
+  error_message?: { content?: string };
+};
 export const MANUS_NARRATOR_PROMPT = "صوت راوي رجولي بالغ، عميق ودافئ، بنبرة سينمائية غامضة ورصينة. نطق عربي فصيح واضح وسليم، بسرعة متوسطة وثابتة، وأداء طبيعي متزن مع إحساس درامي يناسب الحكايات والأساطير. حافظ على نفس هوية الصوت وطبقته وشخصيته في جميع الفقرات، مع تغيير التعبير والإحساس حسب أحداث القصة دون تغيير هوية الراوي.";
 
 function apiKey() {
@@ -57,11 +64,11 @@ export async function getManusAudioTaskResult(taskId: string) {
   if (!detailResponse.ok || !detailData?.ok) throw new Error(detailData?.error?.message || "تعذر قراءة حالة مهمة Manus.");
 
   const messages = Array.isArray(messagesData.messages) ? messagesData.messages : [];
-  const attachments = messages.flatMap((message: any) =>
+  const attachments = messages.flatMap((message: ManusMessage) =>
     message?.type === "assistant_message" && Array.isArray(message?.assistant_message?.attachments)
       ? message.assistant_message.attachments : []
   );
-  const audio = attachments.find((item: any) => {
+  const audio = attachments.find((item: ManusAttachment) => {
     const filename = String(item?.filename || "").toLowerCase();
     const mime = String(item?.content_type || "").toLowerCase();
     return typeof item?.url === "string" && (mime.startsWith("audio/") || /\.(wav|mp3|m4a|aac|ogg|webm)$/.test(filename));
@@ -79,16 +86,16 @@ export async function getManusAudioTaskResult(taskId: string) {
 
   const task = detailData.task || {};
   const status = String(task.status || "running");
-  const latestStatus = messages.find((message: any) => message?.type === "status_update")?.status_update?.agent_status;
+  const latestStatus = messages.find((message: ManusMessage) => message?.type === "status_update")?.status_update?.agent_status;
   if (status === "error" || latestStatus === "error") {
-    const errorEvent = messages.find((message: any) => message?.type === "error_message");
+    const errorEvent = messages.find((message: ManusMessage) => message?.type === "error_message");
     throw new Error(errorEvent?.error_message?.content || "مهمة Manus فشلات.");
   }
   if (status === "waiting" || latestStatus === "waiting") {
     return { status: "waiting" as const, message: "Manus محتاج توضيح أو تأكيد داخل المهمة قبل ما يكمل." };
   }
   if (status === "stopped" && !task.has_running_background_jobs) {
-    const lastText = messages.find((message: any) => message?.type === "assistant_message" && message?.assistant_message?.delivery_kind === "result")?.assistant_message?.content;
+    const lastText = messages.find((message: ManusMessage) => message?.type === "assistant_message" && message?.assistant_message?.delivery_kind === "result")?.assistant_message?.content;
     throw new Error(lastText ? "Manus سالى بلا ملف صوتي قابل للاسترجاع: " + String(lastText).slice(0, 300) : "Manus سالى المهمة ولكن ما رجّع حتى ملف WAV أو MP3.");
   }
   return { status: "running" as const, message: "Manus كينتج التسجيل الصوتي…" };
