@@ -120,7 +120,7 @@ export default function AISettingsPage() {
    <div className="eyebrow">MANUS / DORMANT CONNECTION</div>
    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
     <div><h2 className="section-title">Manus API — اتصال تجريبي فقط</h2>
-     <p className="muted" style={{fontSize:12,lineHeight:1.8}}>مزوّد مؤجل وغير مربوط بتوليد الصوت أو الإنتاج. الاختبار كيتحقق من هوية الحساب عبر user.me للقراءة فقط، بلا إنشاء مهام وبلا استهلاك Credits.</p>
+     <p className="muted" style={{fontSize:12,lineHeight:1.8}}>Manus متاح كمزوّد صوت اختياري بجانب Hakim. اختبار الاتصال هنا للقراءة فقط ولا يستهلك Credits؛ توليد الصوت الفعلي يتم فقط عند اختيار Manus واستعماله.</p>
     </div>
     <span style={{fontSize:12,color:manusConfigured?"#78dfb7":"#ffc17d"}}>{manusConfigured?"المفتاح موجود فالسيرفر":"MANUS_API_KEY غير مهيأ"}</span>
    </div>
@@ -128,7 +128,7 @@ export default function AISettingsPage() {
    <button className="btn secondary" style={{marginTop:14}} onClick={()=>void testManus()} disabled={manusTesting||!manusConfigured}>{manusTesting?"جاري الاختبار…":"اختبار اتصال آمن (بدون Credits)"}</button>
    {manusResult&&<p style={{fontSize:12,lineHeight:1.8,marginTop:12,overflowWrap:"anywhere",color:manusResult.startsWith("✓")?"#8ce0bb":"#ffb7c0"}}>{manusResult}</p>}
    <div style={{borderTop:"1px solid #66542f",marginTop:18,paddingTop:16}}>
-    <div style={{fontSize:13,fontWeight:700}}>تجربة توليد صوت حقيقية</div>
+    <div style={{fontSize:13,fontWeight:700}}>تجربة مستقلة لمهمة صوتية قصيرة</div>
     <p className="muted" style={{fontSize:12,lineHeight:1.8}}>سينشئ هذا الزر مهمة واحدة قصيرة في Manus لطلب ملف MP3 أو WAV بالعربية. قد تستهلك المهمة Credits. لن يتم تغيير مزوّد Hakim أو تشغيلها على مشاريعك.</p>
     <button className="btn primary" style={{marginTop:10}} onClick={()=>void testManusAudio()} disabled={manusAudioTesting||!manusConfigured}>{manusAudioTesting?"جاري إنشاء المهمة…":"إنشاء تجربة صوتية واحدة عبر Manus"}</button>
     {manusAudioResult&&<p style={{fontSize:12,lineHeight:1.8,marginTop:12,overflowWrap:"anywhere",color:manusAudioResult.startsWith("✕")?"#ffb7c0":"#8ce0bb"}}>{manusAudioResult}</p>}
