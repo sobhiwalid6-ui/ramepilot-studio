@@ -13,7 +13,7 @@ type Clip = { sceneId: string; imageId: string; paragraphIds: string[]; duration
 type DecodedAudio = { paragraphId: string; buffer: AudioBuffer };
 type FFmpegInstance = import("@ffmpeg/ffmpeg").FFmpeg;
 
-async function reportProductionStage(projectId: string, stage: "montage" | "export", action: "start" | "fail" | "complete", error?: string, progress?: number) {
+async function reportProductionStage(projectId: string, stage: "montage" | "export", action: "start" | "progress" | "fail" | "complete", error?: string, progress?: number) {
   try { await fetch("/api/projects/" + projectId + "/production", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stage, action, error, progress }) }); } catch {}
 }
 
@@ -83,6 +83,21 @@ export default function VideoEditorPage() {
   const cancelRef = useRef(false);
   const autoStartedRef = useRef(false);
   const ffmpegRef = useRef<FFmpegInstance | null>(null);
+  const embeddedRunRef = useRef(false);
+  const progressReportQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const lastProgressReportRef = useRef({ value: 0, at: 0 });
+
+  function updateRenderProgress(value: number) {
+    setRenderProgress(value);
+    const now = Date.now();
+    const last = lastProgressReportRef.current;
+    if (value === 100 || value - last.value >= 3 || now - last.at >= 1500) {
+      lastProgressReportRef.current = { value, at: now };
+      progressReportQueueRef.current = progressReportQueueRef.current.then(() =>
+        reportProductionStage(projectId, "montage", "progress", undefined, value)
+      );
+    }
+  }
 
   const paragraphs = useMemo(() => scripts.flatMap(script => script.paragraphs || []).sort((a,b)=>a.order-b.order), [scripts]);
   const totalDuration = useMemo(() => clips.reduce((sum, clip) => sum + clip.duration, 0), [clips]);
@@ -137,6 +152,7 @@ export default function VideoEditorPage() {
   useEffect(() => {
     if (!loading && project && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("autostart") === "1" && !autoStartedRef.current) {
       autoStartedRef.current = true;
+      embeddedRunRef.current = new URLSearchParams(window.location.search).get("embedded") === "1";
       window.history.replaceState({}, "", window.location.pathname);
       void runAutomaticProduction();
     }
@@ -307,7 +323,7 @@ export default function VideoEditorPage() {
     }
   }
 
-  async function renderFullPreview(clipsToExport: Clip[] = clips) {
+  async function renderFullPreview(clipsToExport: Clip[] = clips, stageAlreadyStarted = false) {
     const renderClips = clipsToExport;
     if (rendering || !renderClips.length || !project) return;
     if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) {
@@ -319,7 +335,9 @@ export default function VideoEditorPage() {
       setError("المونتاج التلقائي لقى مشاهد بلا صور. ولد أو اختار صورة لكل مشهد.");
       return;
     }
-    await reportProductionStage(projectId, "montage", "start", undefined, 0);
+    progressReportQueueRef.current = Promise.resolve();
+    lastProgressReportRef.current = { value: 0, at: Date.now() };
+    if (!stageAlreadyStarted) await reportProductionStage(projectId, "montage", "start", undefined, 0);
     setRendering(true);
     cancelRef.current = false;
     setError("");
@@ -342,7 +360,7 @@ export default function VideoEditorPage() {
       for (let imageIndex = 0; imageIndex < renderClips.length; imageIndex++) {
         if (cancelRef.current) throw new Error("توقف التصدير بطلبك.");
         const clip = renderClips[imageIndex];
-        setRenderProgress(Math.round((imageIndex / Math.max(renderClips.length, 1)) * 8));
+        updateRenderProgress(Math.round((imageIndex / Math.max(renderClips.length, 1)) * 8));
         const asset = images.find(image=>image.id===clip.imageId)!;
         const image = new Image();
         image.src = asset.dataUrl;
@@ -361,7 +379,7 @@ export default function VideoEditorPage() {
           const response=await fetch(paragraph.audioUrl!);
           if(!response.ok) throw new Error("تعذر تحميل تسجيل صوتي. تأكد أن رابط الصوت مازال صالحاً.");
           audioBuffers.set(paragraph.id,await audioContext.decodeAudioData(await response.arrayBuffer()));
-          setRenderProgress(8 + Math.round(((i + 1) / audioParagraphs.length) * 12));
+          updateRenderProgress(8 + Math.round(((i + 1) / audioParagraphs.length) * 12));
         }
       }
       const durationByScene = new Map<string,number>();
@@ -411,7 +429,7 @@ export default function VideoEditorPage() {
               if(cancelRef.current){resolve();return;}
               const elapsed=(performance.now()-start)/1000;
               const overallProgress = Math.min(99, 20 + Math.round(((globalOffset + elapsed) / Math.max(totalSeconds, 1)) * 78));
-              if (overallProgress !== lastProgress) { lastProgress = overallProgress; setRenderProgress(overallProgress); }
+              if (overallProgress !== lastProgress) { lastProgress = overallProgress; updateRenderProgress(overallProgress); }
               const progress=Math.min(1,elapsed/duration);
               const fade=Math.min(1,elapsed/0.55,(duration-elapsed)/0.45);
               const selected=paragraphs.filter(p=>clip.paragraphIds.includes(p.id));
@@ -422,21 +440,22 @@ export default function VideoEditorPage() {
             requestAnimationFrame(frame);
           });
           globalOffset+=duration;
-          setRenderProgress(Math.min(99, 20 + Math.round((globalOffset / Math.max(totalSeconds, 1)) * 78)));
+          updateRenderProgress(Math.min(99, 20 + Math.round((globalOffset / Math.max(totalSeconds, 1)) * 78)));
         }
         if(cancelRef.current) throw new Error("توقف التصدير بطلبك.");
         await new Promise<void>(resolve=>window.setTimeout(resolve,250));
         recorder.stop();
         const blob=await stopped;
-        setRenderProgress(100);
+        updateRenderProgress(100);
         if (previewVideoUrl) URL.revokeObjectURL(previewVideoUrl);
         previewVideoBlobRef.current = blob;
         setPreviewVideoUrl(URL.createObjectURL(blob));
         setPreviewVideoReady(true);
         setPreviewDownloadPending(false);
-        await reportProductionStage(projectId, "montage", "complete", undefined, 100);
         try { await saveLocalPreview(projectId, blob); setStatus("وجد الفيديو وتحفظ فهاد الجهاز. تقدر تدير Actualiser وترجع تكمل."); }
-        catch { setStatus("وجد الفيديو للمعاينة، ولكن تعذر حفظ نسخة دائمة في المتصفح."); }
+        catch { throw new Error("تعذر حفظ نسخة المعاينة على هاد الجهاز؛ ما نقدرش نعلن اكتمال المرحلة قبل ما تتحفظ."); }
+        await progressReportQueueRef.current;
+        await reportProductionStage(projectId, "montage", "complete", undefined, 100);
       } else {
         const mimeTypes=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"];
         const mimeType=mimeTypes.find(type=>MediaRecorder.isTypeSupported(type));
@@ -463,14 +482,14 @@ export default function VideoEditorPage() {
               if(cancelRef.current){resolve();return;}
               const elapsed=(performance.now()-start)/1000;
               const overallProgress = Math.min(99, 20 + Math.round(((globalOffset + elapsed) / Math.max(totalSeconds, 1)) * 78));
-              if (overallProgress !== lastProgress) { lastProgress = overallProgress; setRenderProgress(overallProgress); }
+              if (overallProgress !== lastProgress) { lastProgress = overallProgress; updateRenderProgress(overallProgress); }
               drawFrame(ctx,image,width,height,scene?.title||"مشهد",clip.showCaption?paragraphs.filter(p=>clip.paragraphIds.includes(p.id)).map(p=>p.text).join(" ")||scene?.narration||"":"",Math.min(1,elapsed/duration),Math.min(1,elapsed/0.55,(duration-elapsed)/0.45));
               if(elapsed<duration)requestAnimationFrame(frame);else resolve();
             };
             requestAnimationFrame(frame);
           });
           globalOffset += duration;
-          setRenderProgress(Math.min(99, 20 + Math.round((globalOffset / Math.max(totalSeconds, 1)) * 78)));
+          updateRenderProgress(Math.min(99, 20 + Math.round((globalOffset / Math.max(totalSeconds, 1)) * 78)));
         }
         if(cancelRef.current)throw new Error("توقف التصدير بطلبك.");
         recorder.stop();
@@ -480,12 +499,15 @@ export default function VideoEditorPage() {
         setPreviewVideoUrl(URL.createObjectURL(blob));
         setPreviewVideoReady(true);
         setPreviewDownloadPending(false);
-        await reportProductionStage(projectId, "montage", "complete", undefined, 100);
+        updateRenderProgress(100);
         try { await saveLocalPreview(projectId, blob); setStatus("وجد الفيديو وتحفظ فهاد الجهاز. تقدر ترجع ليه حتى من بعد Actualiser."); }
-        catch { setStatus("وجد الفيديو للمعاينة، ولكن تعذر حفظ نسخة دائمة في المتصفح."); }
+        catch { throw new Error("تعذر حفظ نسخة المعاينة على هاد الجهاز؛ ما نقدرش نعلن اكتمال المرحلة قبل ما تتحفظ."); }
+        await progressReportQueueRef.current;
+        await reportProductionStage(projectId, "montage", "complete", undefined, 100);
       }
     } catch(e) {
-      void reportProductionStage(projectId, "montage", "fail", e instanceof Error ? e.message : "تعذر تركيب فيديو المعاينة", renderProgress);
+      await progressReportQueueRef.current;
+      await reportProductionStage(projectId, "montage", "fail", e instanceof Error ? e.message : "تعذر تركيب فيديو المعاينة", renderProgress);
       setError(e instanceof Error?e.message:"تعذر تركيب فيديو المعاينة");
       setStatus("");
     } finally {
@@ -500,8 +522,9 @@ export default function VideoEditorPage() {
     if (rendering || autoBuilding) return;
     setError("");
     setStatus("كنرتبو القصة ونركبو فيديو كامل للمعاينة...");
+    if (!embeddedRunRef.current) await reportProductionStage(projectId, "montage", "start", undefined, 0);
     const assembled = await autoAssemble();
-    if (assembled?.length) await renderFullPreview(assembled);
+    if (assembled?.length) await renderFullPreview(assembled, true);
   }
 
   async function convertPreviewToMp4() {
