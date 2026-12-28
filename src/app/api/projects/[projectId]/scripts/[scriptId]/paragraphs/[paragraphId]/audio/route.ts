@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAISettings } from "@/lib/ai/settings";
-import { createManusAudioTask, MANUS_NARRATOR_PROMPT } from "@/lib/ai/manus-audio";
+import { createManusAudioTask, MANUS_NARRATOR_PROMPT, SHARED_NARRATOR_PROMPT } from "@/lib/ai/manus-audio";
 
 type Context = { params: Promise<{ projectId: string; scriptId: string; paragraphId: string }> };
 
@@ -31,14 +31,14 @@ export async function POST(_req: Request, { params }: Context) {
     if (!apiKey) return NextResponse.json({ error: "خاصك تضيف HAKIM_API_KEY فـ Vercel Environment Variables." }, { status: 503 });
     const voiceMode = project.voiceMode || "single";
     let voice = project.narratorVoiceId;
-    let voicePrompt = project.narratorVoiceProfile || "";
+    let voicePrompt = SHARED_NARRATOR_PROMPT;
     let voiceLabel = "الراوي";
     if (voiceMode === "per_character" && paragraph.characterId) {
       const character = await prisma.character.findFirst({ where: { id: paragraph.characterId, projectId } });
       if (!character) return NextResponse.json({ error: "الشخصية المرتبطة بالفقرة غير موجودة." }, { status: 400 });
       if (!character.voiceId) return NextResponse.json({ error: "خاصك تختار صوت الشخصية «" + character.name + "» من استوديو الصوت قبل التوليد." }, { status: 400 });
       voice = character.voiceId;
-      voicePrompt = character.voiceProfile || "";
+      voicePrompt = SHARED_NARRATOR_PROMPT;
       voiceLabel = character.name;
     }
     if (!voice) return NextResponse.json({ error: "اختار صوت الراوي من استوديو الصوت وحفظو أولاً." }, { status: 400 });
