@@ -134,7 +134,13 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
           return;
         }
         setStatus("اكتملت الصور والتسجيلات. كنبدأو دابا تجميع المعاينة؛ بقى فهاد الصفحة وغادي تشوف التقدم حتى 100%.");
-        await checkpoint("montage", "start", undefined, 0).catch(()=>{});
+        try {
+          await checkpoint("montage", "start", undefined, 0);
+        } catch (e) {
+          setError(e instanceof Error ? e.message : "تعذر حفظ بداية مرحلة المونتاج.");
+          setStatus("ما بديناش تركيب المعاينة حيث تعذر تسجيل تقدم المرحلة.");
+          return;
+        }
         setMontageRunnerStarted(false);
         setMontageRunnerActive(true);
         setMontageRunnerKey(value=>value+1);
