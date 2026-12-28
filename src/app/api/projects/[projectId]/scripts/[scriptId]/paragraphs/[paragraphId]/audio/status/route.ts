@@ -28,13 +28,21 @@ export async function GET(req: Request, { params }: Context) {
     if (result.status !== "completed") return NextResponse.json({ ok: true, ...result, taskUrl: "https://manus.im/app/" + taskId });
     await prisma.scriptParagraph.update({ where: { id: paragraphId }, data: { audioUrl: result.audioUrl, status: "recorded" } });
     const name = "Manus · " + paragraphId + " · " + taskId + (result.mimeType === "audio/mpeg" ? ".mp3" : ".wav");
-    const existing = await prisma.mediaAsset.findFirst({ where: { projectId, name }, select: { id: true } });
-    if (!existing) {
-      await prisma.mediaAsset.create({
-        data: { projectId, kind: "audio", name, mimeType: result.mimeType, dataUrl: result.audioUrl, sizeBytes: result.bytes }
-      });
+    let mediaLibrarySaved = false;
+    try {
+      const existing = await prisma.mediaAsset.findFirst({ where: { projectId, name }, select: { id: true } });
+      if (!existing) {
+        await prisma.mediaAsset.create({
+          data: { projectId, kind: "audio", name, mimeType: result.mimeType, dataUrl: result.audioUrl, sizeBytes: result.bytes }
+        });
+      }
+      mediaLibrarySaved = true;
+    } catch (mediaError) {
+      // A missing or temporarily unavailable MediaAsset table must never undo
+      // a completed paragraph recording. The paragraph audio is already saved.
+      console.error("FramePilot audio saved on paragraph; media library sync failed", mediaError);
     }
-    return NextResponse.json({ ok: true, status: "completed", audioUrl: result.audioUrl, bytes: result.bytes, mimeType: result.mimeType, provider: "manus" });
+    return NextResponse.json({ ok: true, status: "completed", audioUrl: result.audioUrl, bytes: result.bytes, mimeType: result.mimeType, provider: "manus", mediaLibrarySaved });
   } catch (error) {
     console.error("FramePilot Manus audio status error", error);
     await prisma.scriptParagraph.updateMany({ where: { id: paragraphId, status: "manus_pending:" + taskId }, data: { status: "draft" } }).catch(() => undefined);
