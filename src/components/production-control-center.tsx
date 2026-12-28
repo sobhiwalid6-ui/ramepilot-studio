@@ -217,10 +217,7 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
       saveLocalMontage(projectId, localCheckpoint);
       setSummary(current => {
         if (!current) return current;
-        const previous = current.checkpoints.montage;
-        return { ...current, checkpoints: { ...current.checkpoints, montage: {
-          ...localCheckpoint
-        } } };
+        return { ...current, checkpoints: { ...current.checkpoints, montage: localCheckpoint } };
       });
       if (data.status === "completed") {
         setMontageRunnerActive(false);
