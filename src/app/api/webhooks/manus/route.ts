@@ -91,19 +91,21 @@ async function processCompletedAudio(payload: ManusWebhookPayload) {
   const audioUrl = "data:" + mimeType + ";base64," + bytes.toString("base64");
   const mediaName = "Manus · " + paragraph.id + " · " + taskId + (isMp3 ? ".mp3" : ".wav");
 
-  await prisma.$transaction(async (tx) => {
-    const updated = await tx.scriptParagraph.updateMany({
-      where: { id: paragraph.id, status: "manus_pending:" + taskId },
-      data: { audioUrl, status: "recorded" },
-    });
-    if (updated.count !== 1) return;
+  const updated = await prisma.scriptParagraph.updateMany({
+    where: { id: paragraph.id, status: "manus_pending:" + taskId },
+    data: { audioUrl, status: "recorded" },
+  });
+  if (updated.count !== 1) return;
 
-    const existing = await tx.mediaAsset.findFirst({
+  // Persist the paragraph first. Media library indexing is secondary and must
+  // not roll back a valid recording if its table is missing or unavailable.
+  try {
+    const existing = await prisma.mediaAsset.findFirst({
       where: { projectId: paragraph.script.projectId, name: mediaName },
       select: { id: true },
     });
     if (!existing) {
-      await tx.mediaAsset.create({
+      await prisma.mediaAsset.create({
         data: {
           projectId: paragraph.script.projectId,
           kind: "audio",
@@ -114,7 +116,9 @@ async function processCompletedAudio(payload: ManusWebhookPayload) {
         },
       });
     }
-  });
+  } catch (mediaError) {
+    console.error("Manus audio saved on paragraph; media library sync failed", mediaError);
+  }
 }
 
 export async function POST(request: Request) {
