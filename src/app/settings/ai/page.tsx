@@ -2,11 +2,11 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import Link from "next/link";
 
-type ProviderName = "gemini" | "openai" | "anthropic" | "pollinations" | "hakim";
+type ProviderName = "gemini" | "openai" | "anthropic" | "pollinations" | "hakim" | "manus";
 type Provider = { name: ProviderName; configured: boolean; capability: string; model: string; envKey: string };
-type Settings = { textProvider: "gemini" | "openai" | "anthropic"; textModel: string; imageProvider: "pollinations" | "gemini"; imageModel: string; audioProvider: "hakim"; audioModel: string };
-const labels: Record<ProviderName,string> = { gemini:"Google Gemini", openai:"OpenAI", anthropic:"Anthropic Claude", pollinations:"Pollinations AI", hakim:"Hakim AI" };
-const defaults: Record<string,string> = { gemini:"gemini-2.5-flash", openai:"gpt-4.1-mini", anthropic:"claude-3-5-sonnet-latest", pollinations:"flux", hakim:"hakim-fast-v1" };
+type Settings = { textProvider: "gemini" | "openai" | "anthropic"; textModel: string; imageProvider: "pollinations" | "gemini"; imageModel: string; audioProvider: "hakim" | "manus"; audioModel: string };
+const labels: Record<ProviderName,string> = { gemini:"Google Gemini", openai:"OpenAI", anthropic:"Anthropic Claude", pollinations:"Pollinations AI", hakim:"Hakim AI", manus:"Manus AI" };
+const defaults: Record<string,string> = { gemini:"gemini-2.5-flash", openai:"gpt-4.1-mini", anthropic:"claude-3-5-sonnet-latest", pollinations:"flux", hakim:"hakim-fast-v1", manus:"manus-agent-v2" };
 const initial: Settings = { textProvider:"gemini", textModel:defaults.gemini, imageProvider:"pollinations", imageModel:defaults.pollinations, audioProvider:"hakim", audioModel:defaults.hakim };
 export default function AISettingsPage() {
  const [providers,setProviders]=useState<Provider[]>([]);
@@ -149,9 +149,9 @@ export default function AISettingsPage() {
    </article>
    <article style={card}>
     <div className="eyebrow">03 / VOICE GENERATION</div><h2 className="section-title">تحويل النص إلى صوت</h2><p className="muted" style={{fontSize:13,lineHeight:1.8}}>إعدادات الصوت المستعملة فالفقرات وتجربة الأصوات.</p>
-    <label style={label}>المزوّد</label><select style={field} value={settings.audioProvider} disabled><option value="hakim">Hakim AI</option></select>
+    <label style={label}>المزوّد</label><select style={field} value={settings.audioProvider} disabled={loading} onChange={e=>change("audioProvider",e.target.value as Settings["audioProvider"])}>{providerOption("hakim","Hakim AI")}{providerOption("manus","Manus AI · صوت الراوي السينمائي")}</select>
     <label style={label}>الموديل المعتمد (ثابت)</label><div style={{...field,opacity:0.85,cursor:"not-allowed"}} aria-readonly="true">{settings.audioModel}</div>
-    <p className="muted" style={{fontSize:12,marginTop:12}}>حالياً Hakim هو المزوّد الصوتي المربوط فعلياً. بنية إضافة مزوّدات أخرى محفوظة للتوسعة.</p>
+    <p className="muted" style={{fontSize:12,marginTop:12}}>Hakim وManus متاحان للاختيار. Manus يستعمل تلقائياً برومبت الراوي السينمائي الموحد، ويتابع المهمة حتى استرجاع ملف الصوت وحفظه.</p>
    </article>
   </section>
   <section style={{...card,marginTop:16}}>
