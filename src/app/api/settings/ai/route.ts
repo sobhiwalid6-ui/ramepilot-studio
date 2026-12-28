@@ -9,13 +9,13 @@ export const dynamic = "force-dynamic";
 const schema = z.object({
   textProvider: z.enum(["gemini", "openai", "anthropic"]),
   imageProvider: z.enum(["pollinations", "gemini"]),
-  audioProvider: z.literal("hakim"),
+  audioProvider: z.enum(["hakim", "manus"]),
 });
 
 const fixedModels = {
   text: { gemini: "gemini-3.5-flash-lite", openai: "gpt-4.1-mini", anthropic: "claude-3-5-sonnet-latest" },
   image: { pollinations: "flux", gemini: "gemini-2.5-flash-image" },
-  audio: { hakim: "hakim-fast-v1" },
+  audio: { hakim: "hakim-fast-v1", manus: "manus-agent-v2" },
 } as const;
 
 export async function GET() {
