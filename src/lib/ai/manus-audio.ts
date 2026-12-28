@@ -10,7 +10,7 @@ function apiKey() {
 export async function createManusAudioTask(text: string, voiceProfile?: string) {
   const prompt = [
     "حوّل النص التالي إلى تسجيل صوتي فقط، ولا تنشئ فيديو أو صوراً أو مستندات إضافية.",
-    "أخرج ملفاً صوتياً قابلاً للتنزيل بصيغة WAV أو MP3، واحتفظ بالنص كما هو دون تلخيص أو إعادة صياغة أو إضافة كلمات.",
+    "أخرج ملفاً صوتياً قابلاً للتنزيل بصيغة MP3 مفضلة (أو WAV عند تعذر MP3)، واحتفظ بالنص كما هو دون تلخيص أو إعادة صياغة أو إضافة كلمات.",
     "هوية الراوي والأداء الصوتي المطلوب:",
     MANUS_NARRATOR_PROMPT,
     voiceProfile?.trim() ? "تعليمات أداء إضافية للمشروع: " + voiceProfile.trim() : "",
@@ -73,7 +73,7 @@ export async function getManusAudioTaskResult(taskId: string) {
     const mimeRaw = (audio.content_type || download.headers.get("content-type") || "").split(";")[0].toLowerCase();
     const mimeType = mimeRaw.startsWith("audio/") ? mimeRaw : String(audio.filename || "").toLowerCase().endsWith(".mp3") ? "audio/mpeg" : "audio/wav";
     const bytes = Buffer.from(await download.arrayBuffer());
-    if (!bytes.length || bytes.length > 30 * 1024 * 1024) throw new Error("حجم ملف Manus الصوتي فارغ أو تجاوز 30MB.");
+    if (!bytes.length || bytes.length > 4 * 1024 * 1024) throw new Error("حجم ملف Manus الصوتي فارغ أو تجاوز 4MB؛ أعد التوليد بجودة MP3 مضغوطة أو قسّم الفقرة.");
     return { status: "completed" as const, audioUrl: "data:" + mimeType + ";base64," + bytes.toString("base64"), bytes: bytes.length, mimeType, filename: String(audio.filename || (mimeType === "audio/mpeg" ? "manus-narration.mp3" : "manus-narration.wav")) };
   }
 
