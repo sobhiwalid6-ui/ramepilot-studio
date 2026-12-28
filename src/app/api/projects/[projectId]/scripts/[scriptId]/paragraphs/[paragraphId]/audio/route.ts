@@ -15,12 +15,17 @@ export async function POST(_req: Request, { params }: Context) {
       include: { script: { include: { project: true } } },
     });
     if (!paragraph) return NextResponse.json({ error: "الفقرة غير موجودة." }, { status: 404 });
+    if (aiSettings.audioProvider === "manus" && paragraph.status?.startsWith("manus_pending:")) {
+      const existingTaskId = paragraph.status.slice("manus_pending:".length);
+      return NextResponse.json({ ok: true, pending: true, provider: "manus", taskId: existingTaskId, taskUrl: "https://manus.im/app/" + existingTaskId, resumed: true });
+    }
     const input = paragraph.text.trim();
     if (!input) return NextResponse.json({ error: "الفقرة خاوية." }, { status: 400 });
     if (input.length > 5000) return NextResponse.json({ error: "هاد الفقرة طويلة بزاف للتجربة. قسمها لفقرات أقل من 5000 حرف." }, { status: 400 });
     const project = paragraph.script.project;
     if (aiSettings.audioProvider === "manus") {
       const task = await createManusAudioTask(input, project.narratorVoiceProfile || MANUS_NARRATOR_PROMPT);
+      await prisma.scriptParagraph.update({ where: { id: paragraphId }, data: { status: "manus_pending:" + task.taskId } });
       return NextResponse.json({ ok: true, pending: true, provider: "manus", ...task });
     }
     if (!apiKey) return NextResponse.json({ error: "خاصك تضيف HAKIM_API_KEY فـ Vercel Environment Variables." }, { status: 503 });
