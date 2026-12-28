@@ -13,8 +13,17 @@ type Clip = { sceneId: string; imageId: string; paragraphIds: string[]; duration
 type DecodedAudio = { paragraphId: string; buffer: AudioBuffer };
 type FFmpegInstance = import("@ffmpeg/ffmpeg").FFmpeg;
 
+function notifyMontageParent(projectId: string, status: "running" | "completed" | "failed", progress: number, error?: string) {
+  if (typeof window === "undefined" || window.parent === window) return;
+  try { window.parent.postMessage({ type: "framepilot:montage-progress", projectId, status, progress, error }, window.location.origin); } catch {}
+}
+
 async function reportProductionStage(projectId: string, stage: "montage" | "export", action: "start" | "progress" | "fail" | "complete", error?: string, progress?: number) {
-  try { await fetch("/api/projects/" + projectId + "/production", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stage, action, error, progress }) }); } catch {}
+  if (stage === "montage") notifyMontageParent(projectId, action === "complete" ? "completed" : action === "fail" ? "failed" : "running", progress ?? (action === "complete" ? 100 : 0), error);
+  try {
+    const response = await fetch("/api/projects/" + projectId + "/production", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stage, action, error, progress }) });
+    if (!response.ok) console.warn("Production checkpoint could not be persisted; live browser progress remains active.");
+  } catch { console.warn("Production checkpoint request failed; live browser progress remains active."); }
 }
 
 async function readJson(url: string) {
@@ -89,6 +98,7 @@ export default function VideoEditorPage() {
 
   function updateRenderProgress(value: number) {
     setRenderProgress(value);
+    notifyMontageParent(projectId, "running", value);
     const now = Date.now();
     const last = lastProgressReportRef.current;
     if (value === 100 || value - last.value >= 3 || now - last.at >= 1500) {
