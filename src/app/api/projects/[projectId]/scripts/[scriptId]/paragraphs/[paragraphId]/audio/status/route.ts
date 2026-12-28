@@ -34,7 +34,7 @@ export async function GET(req: Request, { params }: Context) {
     return NextResponse.json({ ok: true, status: "completed", audioUrl: result.audioUrl, bytes: result.bytes, mimeType: result.mimeType, provider: "manus" });
   } catch (error) {
     console.error("FramePilot Manus audio status error", error);
-    await prisma.scriptParagraph.updateMany({ where: { id: paragraphId, status: "manus_pending:" + taskId }, data: { status: "manus_failed" } }).catch(() => undefined);
+    await prisma.scriptParagraph.updateMany({ where: { id: paragraphId, status: "manus_pending:" + taskId }, data: { status: "draft" } }).catch(() => undefined);
     return NextResponse.json({ error: error instanceof Error ? error.message : "تعذر جلب نتيجة صوت Manus." }, { status: 502 });
   }
 }
