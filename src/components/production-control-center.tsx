@@ -44,7 +44,20 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
   useEffect(() => {
     let active = true;
     const load = async () => {
-      try { const data = await api(base); if (active) setSummary(data.summary); }
+      try {
+        const data = await api(base);
+        if (active) setSummary(current => {
+          if (!current) return data.summary;
+          const live = current.checkpoints.montage;
+          const persisted = data.summary.checkpoints.montage;
+          // Do not let polling overwrite fresher in-memory iframe progress when
+          // the database checkpoint table is unavailable or temporarily stale.
+          if (live?.status === "running" && (!persisted || persisted.status !== "running" || persisted.progress < live.progress)) {
+            return { ...data.summary, checkpoints: { ...data.summary.checkpoints, montage: live } };
+          }
+          return data.summary;
+        });
+      }
       catch (e) { if (active) setError(e instanceof Error ? e.message : "تعذر تحميل التقدم"); }
       finally { if (active) setLoading(false); }
     };
