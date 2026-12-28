@@ -450,7 +450,7 @@ export default function VideoEditorPage() {
         await new Promise<void>(resolve=>window.setTimeout(resolve,250));
         recorder.stop();
         const blob=await stopped;
-        updateRenderProgress(100);
+        updateRenderProgress(99);
         if (previewVideoUrl) URL.revokeObjectURL(previewVideoUrl);
         previewVideoBlobRef.current = blob;
         setPreviewVideoUrl(URL.createObjectURL(blob));
@@ -460,6 +460,7 @@ export default function VideoEditorPage() {
         catch { throw new Error("تعذر حفظ نسخة المعاينة على هاد الجهاز؛ ما نقدرش نعلن اكتمال المرحلة قبل ما تتحفظ."); }
         await progressReportQueueRef.current;
         await reportProductionStage(projectId, "montage", "complete", undefined, 100);
+        setRenderProgress(100);
       } else {
         const mimeTypes=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"];
         const mimeType=mimeTypes.find(type=>MediaRecorder.isTypeSupported(type));
@@ -503,15 +504,16 @@ export default function VideoEditorPage() {
         setPreviewVideoUrl(URL.createObjectURL(blob));
         setPreviewVideoReady(true);
         setPreviewDownloadPending(false);
-        updateRenderProgress(100);
+        updateRenderProgress(99);
         try { await saveLocalPreview(projectId, blob); setStatus("وجد الفيديو وتحفظ فهاد الجهاز. تقدر ترجع ليه حتى من بعد Actualiser."); }
         catch { throw new Error("تعذر حفظ نسخة المعاينة على هاد الجهاز؛ ما نقدرش نعلن اكتمال المرحلة قبل ما تتحفظ."); }
         await progressReportQueueRef.current;
         await reportProductionStage(projectId, "montage", "complete", undefined, 100);
+        setRenderProgress(100);
       }
     } catch(e) {
       await progressReportQueueRef.current;
-      await reportProductionStage(projectId, "montage", "fail", e instanceof Error ? e.message : "تعذر تركيب فيديو المعاينة", renderProgress);
+      await reportProductionStage(projectId, "montage", "fail", e instanceof Error ? e.message : "تعذر تركيب فيديو المعاينة", lastProgressReportRef.current.value);
       setError(e instanceof Error?e.message:"تعذر تركيب فيديو المعاينة");
       setStatus("");
     } finally {
