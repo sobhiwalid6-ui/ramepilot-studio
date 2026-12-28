@@ -21,6 +21,8 @@ export default function AISettingsPage() {
  const [manusConfigured,setManusConfigured]=useState(false);
  const [manusTesting,setManusTesting]=useState(false);
  const [manusResult,setManusResult]=useState("");
+ const [manusAudioTesting,setManusAudioTesting]=useState(false);
+ const [manusAudioResult,setManusAudioResult]=useState("");
  const configured=useMemo(()=>new Set(providers.filter(p=>p.configured).map(p=>p.name)),[providers]);
  async function load() {
   setLoading(true); setError("");
@@ -62,6 +64,19 @@ export default function AISettingsPage() {
   } catch(e) {
    setManusResult("✕ "+(e instanceof Error?e.message:"وقع خطأ أثناء الاختبار"));
   } finally { setManusTesting(false); }
+ }
+ async function testManusAudio() {
+  setManusAudioTesting(true);
+  setManusAudioResult("جاري إنشاء مهمة صوتية واحدة في Manus؛ قد تستهلك Credits...");
+  try {
+   const r=await fetch("/api/settings/ai/test-manus-audio",{method:"POST"});
+   const d=await r.json();
+   if(!r.ok||!d.ok) throw new Error(d.error||"تعذر إنشاء مهمة الاختبار");
+   setManusAudioResult(d.message+" رقم المهمة: "+d.taskId);
+   if(d.taskUrl) window.open(d.taskUrl,"_blank","noopener,noreferrer");
+  } catch(e) {
+   setManusAudioResult("✕ "+(e instanceof Error?e.message:"وقع خطأ أثناء إنشاء الاختبار"));
+  } finally { setManusAudioTesting(false); }
  }
  async function save() {
   setSaving(true); setError(""); setNotice("");
@@ -112,6 +127,12 @@ export default function AISettingsPage() {
    <div className="muted" style={{fontSize:11,marginTop:8}}>اسم متغير البيئة: MANUS_API_KEY — لا تلصق المفتاح داخل الصفحة أو المحادثة.</div>
    <button className="btn secondary" style={{marginTop:14}} onClick={()=>void testManus()} disabled={manusTesting||!manusConfigured}>{manusTesting?"جاري الاختبار…":"اختبار اتصال آمن (بدون Credits)"}</button>
    {manusResult&&<p style={{fontSize:12,lineHeight:1.8,marginTop:12,overflowWrap:"anywhere",color:manusResult.startsWith("✓")?"#8ce0bb":"#ffb7c0"}}>{manusResult}</p>}
+   <div style={{borderTop:"1px solid #66542f",marginTop:18,paddingTop:16}}>
+    <div style={{fontSize:13,fontWeight:700}}>تجربة توليد صوت حقيقية</div>
+    <p className="muted" style={{fontSize:12,lineHeight:1.8}}>سينشئ هذا الزر مهمة واحدة قصيرة في Manus لطلب ملف MP3 أو WAV بالعربية. قد تستهلك المهمة Credits. لن يتم تغيير مزوّد Hakim أو تشغيلها على مشاريعك.</p>
+    <button className="btn primary" style={{marginTop:10}} onClick={()=>void testManusAudio()} disabled={manusAudioTesting||!manusConfigured}>{manusAudioTesting?"جاري إنشاء المهمة…":"إنشاء تجربة صوتية واحدة عبر Manus"}</button>
+    {manusAudioResult&&<p style={{fontSize:12,lineHeight:1.8,marginTop:12,overflowWrap:"anywhere",color:manusAudioResult.startsWith("✕")?"#ffb7c0":"#8ce0bb"}}>{manusAudioResult}</p>}
+   </div>
   </section>
   <section style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,300px),1fr))",gap:14,marginTop:18}}>
    <article style={card}>
