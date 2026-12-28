@@ -184,7 +184,8 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
     catch(e){setError(e instanceof Error?e.message:"تعذر بدء المرحلة أو استكمالها");}
   }
   const productionRows=rows.filter(row=>row.key!=="export");
-  const overall=productionRows.length?Math.round(productionRows.reduce((n,row)=>n+row.value,0)/productionRows.length):0;
+  const calculatedOverall=productionRows.length?Math.round(productionRows.reduce((n,row)=>n+row.value,0)/productionRows.length):0;
+  const overall=productionRows.every(row=>row.complete)?100:Math.min(99,calculatedOverall);
   const montageProgress=s?.checkpoints.montage?.progress??0;
   return <section className="card">
     <div className="eyebrow">FRAMEPILOT / PRODUCTION STATUS</div>
