@@ -22,7 +22,7 @@ export async function GET(req: Request, { params }: Context) {
       return NextResponse.json({ error: "مهمة Manus لا تطابق عملية الصوت الحالية لهذه الفقرة." }, { status: 409 });
     }
     const result = await getManusAudioTaskResult(taskId);
-    if (result.status !== "completed") return NextResponse.json({ ok: true, ...result });
+    if (result.status !== "completed") return NextResponse.json({ ok: true, ...result, taskUrl: "https://manus.im/app/" + taskId });
     await prisma.scriptParagraph.update({ where: { id: paragraphId }, data: { audioUrl: result.audioUrl, status: "recorded" } });
     const name = "Manus · " + paragraphId + " · " + taskId + (result.mimeType === "audio/mpeg" ? ".mp3" : ".wav");
     const existing = await prisma.mediaAsset.findFirst({ where: { projectId, name }, select: { id: true } });
