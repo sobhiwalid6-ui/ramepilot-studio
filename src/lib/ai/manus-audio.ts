@@ -115,10 +115,6 @@ export async function getManusAudioTaskResult(taskId: string) {
       message: "Manus وقف المهمة وطلب تدخّل أو تأكيد، وما توصلنا حتى الآن بملف صوتي. المهمة محفوظة وما خاصناش نعاودو إنشاءها.",
     };
   }
-  if (status === "error" || latestStatus === "error") {
-    const errorEvent = messages.find((message: ManusMessage) => message?.type === "error_message");
-    throw new Error(errorEvent?.error_message?.content || "مهمة Manus فشلات.");
-  }
   if (status === "stopped" && !task.has_running_background_jobs) {
     const lastText = assistantTexts.find((content: string) => content.trim().length > 0);
     throw new Error(lastText
