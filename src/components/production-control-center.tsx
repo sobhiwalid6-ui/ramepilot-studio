@@ -22,6 +22,9 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState<"images" | "audio" | "">("");
   const [autoPipeline, setAutoPipeline] = useState(false);
+  const [montageRunnerActive, setMontageRunnerActive] = useState(false);
+  const [montageRunnerStarted, setMontageRunnerStarted] = useState(false);
+  const [montageRunnerKey, setMontageRunnerKey] = useState(0);
   const [paused, setPaused] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -34,7 +37,7 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
     setSummary(data.summary);
     return data.summary as Summary;
   }, [base]);
-  async function checkpoint(stage: StageKey, action: "start" | "resume" | "fail" | "complete", message?: string, progress?: number) {
+  async function checkpoint(stage: StageKey, action: "start" | "resume" | "progress" | "fail" | "complete", message?: string, progress?: number) {
     await api(base, { method: "POST", body: JSON.stringify({ stage, action, error: message, progress }) });
     await refresh();
   }
@@ -46,9 +49,9 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
       finally { if (active) setLoading(false); }
     };
     void load();
-    const timer = window.setInterval(() => { void load(); }, 10000);
+    const timer = window.setInterval(() => { void load(); }, montageRunnerActive ? 1200 : 10000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [base]);
+  }, [base, montageRunnerActive]);
 
   async function runImages() {
     if (running) return;
@@ -114,7 +117,7 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
   }
 
   async function runAllAvailable() {
-    if(running || autoPipeline) return;
+    if(running || autoPipeline || montageRunnerActive) return;
     if (!summary?.script.complete) { setError("خاصك تكمل كتابة السكريبت وبناء المشاهد والشخصيات أولاً، ومن بعد نكملو الصور والصوت أوتوماتيكياً."); onNavigate("السكريبت"); return; }
     setAutoPipeline(true); setError(""); stopRef.current=false; pauseRef.current=false;
     try {
@@ -126,13 +129,37 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
       if(stopRef.current) return;
       const after=await refresh();
       if(after.images.complete&&after.audio.complete) {
-        setStatus("اكتملت الصور والتسجيلات. نمرّو دابا للمونتاج وتجميع الفيديو.");
-        onNavigate("مركز الإنتاج");
-        const montageAlreadyReady = after.checkpoints.montage?.status === "completed";
-        window.location.assign("/projects/"+projectId+"/editor"+(montageAlreadyReady?"":"?autostart=1"));
+        if(after.checkpoints.montage?.status === "completed") {
+          setStatus("المعاينة الكاملة واجدة ومحفوظة بالفعل. تقدر تفتح استوديو المونتاج إلا بغيتي تشوفها.");
+          return;
+        }
+        setStatus("اكتملت الصور والتسجيلات. كنبدأو دابا تجميع المعاينة؛ بقى فهاد الصفحة وغادي تشوف التقدم حتى 100%.");
+        await checkpoint("montage", "start", undefined, 0).catch(()=>{});
+        setMontageRunnerStarted(false);
+        setMontageRunnerActive(true);
+        setMontageRunnerKey(value=>value+1);
       }
     } finally { setAutoPipeline(false); }
   }
+
+  useEffect(() => {
+    if (!montageRunnerActive) return;
+    const checkpoint = summary?.checkpoints.montage;
+    if (checkpoint?.status === "running") {
+      setMontageRunnerStarted(true);
+      return;
+    }
+    if (!montageRunnerStarted) return;
+    if (checkpoint?.status === "completed") {
+      setMontageRunnerActive(false);
+      setStatus("اكتمل تجميع الفيديو للمعاينة وتحفظ بنجاح. التقدم العام وصل 100%.");
+      setError("");
+    } else if (checkpoint?.status === "failed") {
+      setMontageRunnerActive(false);
+      setError(checkpoint.error || "توقف تجميع فيديو المعاينة بسبب خطأ.");
+      setStatus("توقف تجميع المعاينة؛ تقدر تستكمل المرحلة من نفس لوحة الإنتاج.");
+    }
+  }, [montageRunnerActive, montageRunnerStarted, summary?.checkpoints.montage?.status, summary?.checkpoints.montage?.progress, summary?.checkpoints.montage?.error]);
   function togglePause() { const next=!pauseRef.current; pauseRef.current=next; setPaused(next); setStatus(next?"توقف مؤقتاً بعد المهمة الحالية…":"استكمال الطابور…"); }
   function stopQueue() { stopRef.current=true; pauseRef.current=false; setPaused(false); setStatus("كنوقفو الطابور بعد المهمة الحالية…"); }
 
@@ -156,7 +183,9 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
     try { await checkpoint(row.key,action); if(row.href)window.location.assign(row.href); else onNavigate(row.destination); }
     catch(e){setError(e instanceof Error?e.message:"تعذر بدء المرحلة أو استكمالها");}
   }
-  const overall=rows.length?Math.round(rows.reduce((n,row)=>n+row.value,0)/rows.length):0;
+  const productionRows=rows.filter(row=>row.key!=="export");
+  const overall=productionRows.length?Math.round(productionRows.reduce((n,row)=>n+row.value,0)/productionRows.length):0;
+  const montageProgress=s?.checkpoints.montage?.progress??0;
   return <section className="card">
     <div className="eyebrow">FRAMEPILOT / PRODUCTION STATUS</div>
     <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}>
@@ -167,8 +196,13 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
       <div className="card" style={{marginTop:14,background:"#0d121a"}}>
         <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center",flexWrap:"wrap"}}><b>التقدم العام للإنتاج</b><b>{overall}%</b></div>
         <div className="progress"><i style={{width:overall+"%"}}/></div>
-        <p className="muted" style={{fontSize:12,marginBottom:10}}>نمط المشروع: {s.mode==="automatic"?"أوتوماتيكي":"يدوي"}</p>
-        {s.mode==="automatic"&&<button className="btn" disabled={!!running||autoPipeline||rows.every(row=>row.complete)} onClick={()=>void runAllAvailable()}>{autoPipeline?"جاري تنفيذ المراحل…":"✦ تشغيل / استكمال الإنتاج الأوتوماتيكي"}</button>}
+        <p className="muted" style={{fontSize:12,marginBottom:10}}>نمط المشروع: {s.mode==="automatic"?"أوتوماتيكي":"يدوي"} · التقدم حتى جاهزية المعاينة؛ تصدير MP4 مرحلة مستقلة.</p>
+        {s.mode==="automatic"&&<button className="btn" disabled={!!running||autoPipeline||montageRunnerActive||rows.every(row=>row.complete)} onClick={()=>void runAllAvailable()}>{montageRunnerActive?"جاري تجميع المعاينة…":autoPipeline?"جاري تنفيذ المراحل…":"✦ تشغيل / استكمال الإنتاج الأوتوماتيكي"}</button>}</div>
+      {montageRunnerActive&&<div className="card" style={{marginTop:12,background:"#0d121a"}}>
+        <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center"}}><b>تجميع الفيديو للمعاينة</b><b>{montageProgress}%</b></div>
+        <div className="progress"><i style={{width:montageProgress+"%"}}/></div>
+        <p className="muted" role="status" style={{fontSize:12,marginBottom:0}}>المحرّك كيركب المشاهد والصوت فخلفية هاد الصفحة. ما تحتاجش تفتح استوديو المونتاج أو تخرج من هنا.</p>
+      </div>}
       </div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(230px,1fr))",gap:10,marginTop:12}}>
         {rows.map(row=><article className="card" key={row.code} style={{margin:0}}>
@@ -178,7 +212,7 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
           <p className="muted" style={{fontSize:12,marginBottom:5}}>{row.detail}</p>
           <b style={{fontSize:12,color:row.complete?"#9de5c2":row.status==="failed"?"#ffaaaa":row.status==="running"?"#c7b4ff":"#c7cde0"}}>{row.label}</b>
           {row.error&&<p role="alert" style={{fontSize:12,color:"#ffaaaa",margin:"7px 0"}}>سبب التوقف: {row.error}</p>}
-          {!row.complete&&(s.mode==="manual"||row.status==="failed"||row.status==="running")&&<button className="btn secondary" disabled={!!running||autoPipeline} onClick={()=>void launch(row)} style={{width:"100%",marginTop:10}}>{row.status==="failed"?"↻ استكمال المرحلة":row.status==="running"?"متابعة المرحلة":"▶ ابدأ المرحلة"}</button>}
+          {!row.complete&&(s.mode==="manual"||row.status==="failed"||(row.status==="running"&&!(row.key==="montage"&&montageRunnerActive)))&&<button className="btn secondary" disabled={!!running||autoPipeline} onClick={()=>void launch(row)} style={{width:"100%",marginTop:10}}>{row.status==="failed"?"↻ استكمال المرحلة":row.status==="running"?"متابعة المرحلة":"▶ ابدأ المرحلة"}</button>}
           {row.href&&<Link className="btn secondary" href={row.href} style={{display:"inline-flex",justifyContent:"center",textDecoration:"none",marginTop:8,width:"100%"}}>فتح استوديو المونتاج</Link>}
         </article>)}
       </div>
@@ -188,5 +222,6 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
     {status&&!running&&<p className="muted" role="status" style={{marginTop:12}}>{status}</p>}
     {error&&<div className="card" role="alert" style={{marginTop:10,color:"#ffaaaa"}}>{error}</div>}
     <p className="muted" style={{fontSize:11,marginTop:12}}>نقطة التوقف كتتحفظ فقاعدة البيانات. الصور والتسجيلات الناجحة كتظل محفوظة؛ الاستكمال كيعالج غير العناصر الناقصة.</p>
+    {montageRunnerActive&&<iframe key={montageRunnerKey} title="FramePilot montage background renderer" src={"/projects/"+projectId+"/editor?autostart=1&embedded=1"} aria-hidden="true" tabIndex={-1} onError={()=>{setMontageRunnerActive(false);setError("تعذر تشغيل محرك تركيب الفيديو. افتح استوديو المونتاج وحاول استكمال المرحلة.");void checkpoint("montage","fail","تعذر تشغيل محرك تركيب الفيديو.").catch(()=>{});}} style={{position:"fixed",left:0,top:0,width:1,height:1,opacity:0,pointerEvents:"none",border:0,zIndex:-1}} />}
   </section>;
 }
