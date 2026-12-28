@@ -11,7 +11,8 @@ export async function GET(_req: Request, { params }: Context) {
   const { taskId } = await params;
   if (!taskId || taskId.length > 200) return NextResponse.json({ error: "معرّف مهمة Manus غير صالح." }, { status: 400 });
   try {
-    return NextResponse.json({ ok: true, ...(await getManusAudioTaskResult(taskId)) });
+    const result = await getManusAudioTaskResult(taskId);
+    return NextResponse.json({ ok: true, ...result, taskUrl: "https://manus.im/app/" + taskId });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "تعذر جلب عينة Manus." }, { status: 502 });
   }
