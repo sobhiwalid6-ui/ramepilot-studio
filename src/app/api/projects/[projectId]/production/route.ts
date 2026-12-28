@@ -58,7 +58,7 @@ export async function POST(req: Request, { params }: Context) {
   try {
     const body = z.object({
       stage: z.enum(["script", "world", "images", "audio", "montage", "export"]),
-      action: z.enum(["start", "resume", "fail", "complete"]),
+      action: z.enum(["start", "resume", "progress", "fail", "complete"]),
       error: z.string().max(2000).optional(),
       progress: z.number().int().min(0).max(100).optional(),
     }).parse(await req.json());
