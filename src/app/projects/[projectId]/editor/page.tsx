@@ -327,12 +327,16 @@ export default function VideoEditorPage() {
     const renderClips = clipsToExport;
     if (rendering || !renderClips.length || !project) return;
     if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) {
-      setError("المتصفح ما كيدعمش تسجيل الفيديو. استعمل Chrome أو Edge حديث على الحاسوب.");
+      const message = "المتصفح ما كيدعمش تسجيل الفيديو. استعمل Chrome أو Edge حديث على الحاسوب.";
+      setError(message);
+      await reportProductionStage(projectId, "montage", "fail", message, 0);
       return;
     }
     const missingImages = renderClips.filter(clip => !clip.imageId || !images.some(image => image.id === clip.imageId));
     if (missingImages.length) {
-      setError("المونتاج التلقائي لقى مشاهد بلا صور. ولد أو اختار صورة لكل مشهد.");
+      const message = "المونتاج التلقائي لقى مشاهد بلا صور. ولد أو اختار صورة لكل مشهد.";
+      setError(message);
+      await reportProductionStage(projectId, "montage", "fail", message, 0);
       return;
     }
     progressReportQueueRef.current = Promise.resolve();
