@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getAISettings } from "@/lib/ai/settings";
+import { createManusAudioTask, MANUS_NARRATOR_PROMPT, SHARED_NARRATOR_PROMPT } from "@/lib/ai/manus-audio";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,15 +15,14 @@ const schema = z.object({
 export async function POST(req: Request) {
   const aiSettings = await getAISettings();
   const apiKey = aiSettings.audioProvider === "hakim" ? process.env.HAKIM_API_KEY : undefined;
-  if (!apiKey) {
-    return NextResponse.json(
-      { error: "خاصك تضيف HAKIM_API_KEY فـ Vercel Environment Variables." },
-      { status: 503 },
-    );
-  }
 
   try {
     const body = schema.parse(await req.json());
+    if (aiSettings.audioProvider === "manus") {
+      const task = await createManusAudioTask(body.text, body.voiceProfile || MANUS_NARRATOR_PROMPT);
+      return NextResponse.json({ ok: true, pending: true, provider: "manus", ...task });
+    }
+    if (!apiKey) return NextResponse.json({ error: "خاصك تضيف HAKIM_API_KEY فـ Vercel Environment Variables." }, { status: 503 });
     const model = aiSettings.audioModel;
     const payload: Record<string, string> = {
       model,
@@ -32,8 +32,8 @@ export async function POST(req: Request) {
     };
 
     // Hakim only supports delivery prompting on Mulhim v3.
-    if (model === "hakim-v3" && body.voiceProfile) {
-      payload.voice_prompt = body.voiceProfile;
+    if (model === "hakim-v3") {
+      payload.voice_prompt = SHARED_NARRATOR_PROMPT;
     }
 
     const response = await fetch("https://api.tryhakim.ai/v1/audio/speech", {

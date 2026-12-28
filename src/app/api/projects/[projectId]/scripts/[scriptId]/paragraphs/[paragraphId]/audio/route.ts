@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAISettings } from "@/lib/ai/settings";
+import { createManusAudioTask, MANUS_NARRATOR_PROMPT, SHARED_NARRATOR_PROMPT } from "@/lib/ai/manus-audio";
 
 type Context = { params: Promise<{ projectId: string; scriptId: string; paragraphId: string }> };
 
@@ -8,27 +9,36 @@ export async function POST(_req: Request, { params }: Context) {
   const { projectId, scriptId, paragraphId } = await params;
   const aiSettings = await getAISettings();
   const apiKey = aiSettings.audioProvider === "hakim" ? process.env.HAKIM_API_KEY : undefined;
-  if (!apiKey) return NextResponse.json({ error: "خاصك HAKIM_API_KEY فـ Vercel Environment Variables." }, { status: 503 });
   try {
     const paragraph = await prisma.scriptParagraph.findFirst({
       where: { id: paragraphId, scriptId, script: { projectId } },
       include: { script: { include: { project: true } } },
     });
     if (!paragraph) return NextResponse.json({ error: "الفقرة غير موجودة." }, { status: 404 });
+    if (paragraph.status?.startsWith("manus_pending:")) {
+      const existingTaskId = paragraph.status.slice("manus_pending:".length);
+      return NextResponse.json({ ok: true, pending: true, provider: "manus", taskId: existingTaskId, taskUrl: "https://manus.im/app/" + existingTaskId, resumed: true });
+    }
     const input = paragraph.text.trim();
     if (!input) return NextResponse.json({ error: "الفقرة خاوية." }, { status: 400 });
     if (input.length > 5000) return NextResponse.json({ error: "هاد الفقرة طويلة بزاف للتجربة. قسمها لفقرات أقل من 5000 حرف." }, { status: 400 });
     const project = paragraph.script.project;
+    if (aiSettings.audioProvider === "manus") {
+      const task = await createManusAudioTask(input, project.narratorVoiceProfile || MANUS_NARRATOR_PROMPT);
+      await prisma.scriptParagraph.update({ where: { id: paragraphId }, data: { status: "manus_pending:" + task.taskId } });
+      return NextResponse.json({ ok: true, pending: true, provider: "manus", ...task });
+    }
+    if (!apiKey) return NextResponse.json({ error: "خاصك تضيف HAKIM_API_KEY فـ Vercel Environment Variables." }, { status: 503 });
     const voiceMode = project.voiceMode || "single";
     let voice = project.narratorVoiceId;
-    let voicePrompt = project.narratorVoiceProfile || "";
+    let voicePrompt = SHARED_NARRATOR_PROMPT;
     let voiceLabel = "الراوي";
     if (voiceMode === "per_character" && paragraph.characterId) {
       const character = await prisma.character.findFirst({ where: { id: paragraph.characterId, projectId } });
       if (!character) return NextResponse.json({ error: "الشخصية المرتبطة بالفقرة غير موجودة." }, { status: 400 });
       if (!character.voiceId) return NextResponse.json({ error: "خاصك تختار صوت الشخصية «" + character.name + "» من استوديو الصوت قبل التوليد." }, { status: 400 });
       voice = character.voiceId;
-      voicePrompt = character.voiceProfile || "";
+      voicePrompt = SHARED_NARRATOR_PROMPT;
       voiceLabel = character.name;
     }
     if (!voice) return NextResponse.json({ error: "اختار صوت الراوي من استوديو الصوت وحفظو أولاً." }, { status: 400 });

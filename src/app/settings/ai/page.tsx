@@ -2,11 +2,11 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import Link from "next/link";
 
-type ProviderName = "gemini" | "openai" | "anthropic" | "pollinations" | "hakim";
+type ProviderName = "gemini" | "openai" | "anthropic" | "pollinations" | "hakim" | "manus";
 type Provider = { name: ProviderName; configured: boolean; capability: string; model: string; envKey: string };
-type Settings = { textProvider: "gemini" | "openai" | "anthropic"; textModel: string; imageProvider: "pollinations" | "gemini"; imageModel: string; audioProvider: "hakim"; audioModel: string };
-const labels: Record<ProviderName,string> = { gemini:"Google Gemini", openai:"OpenAI", anthropic:"Anthropic Claude", pollinations:"Pollinations AI", hakim:"Hakim AI" };
-const defaults: Record<string,string> = { gemini:"gemini-2.5-flash", openai:"gpt-4.1-mini", anthropic:"claude-3-5-sonnet-latest", pollinations:"flux", hakim:"hakim-fast-v1" };
+type Settings = { textProvider: "gemini" | "openai" | "anthropic"; textModel: string; imageProvider: "pollinations" | "gemini"; imageModel: string; audioProvider: "hakim" | "manus"; audioModel: string };
+const labels: Record<ProviderName,string> = { gemini:"Google Gemini", openai:"OpenAI", anthropic:"Anthropic Claude", pollinations:"Pollinations AI", hakim:"Hakim AI", manus:"Manus AI" };
+const defaults: Record<string,string> = { gemini:"gemini-2.5-flash", openai:"gpt-4.1-mini", anthropic:"claude-3-5-sonnet-latest", pollinations:"flux", hakim:"hakim-fast-v1", manus:"manus-agent-v2" };
 const initial: Settings = { textProvider:"gemini", textModel:defaults.gemini, imageProvider:"pollinations", imageModel:defaults.pollinations, audioProvider:"hakim", audioModel:defaults.hakim };
 export default function AISettingsPage() {
  const [providers,setProviders]=useState<Provider[]>([]);
@@ -18,6 +18,11 @@ export default function AISettingsPage() {
  const [geminiKeys,setGeminiKeys]=useState({primary:false,secondary:false});
  const [geminiTesting,setGeminiTesting]=useState<"primary"|"secondary"|null>(null);
  const [geminiResults,setGeminiResults]=useState<Record<string,string>>({});
+ const [manusConfigured,setManusConfigured]=useState(false);
+ const [manusTesting,setManusTesting]=useState(false);
+ const [manusResult,setManusResult]=useState("");
+ const [manusAudioTesting,setManusAudioTesting]=useState(false);
+ const [manusAudioResult,setManusAudioResult]=useState("");
  const configured=useMemo(()=>new Set(providers.filter(p=>p.configured).map(p=>p.name)),[providers]);
  async function load() {
   setLoading(true); setError("");
@@ -28,6 +33,7 @@ export default function AISettingsPage() {
    setProviders(d.providers||[]);
    setSettings(d.settings||initial);
    setGeminiKeys(d.geminiKeys||{primary:false,secondary:false});
+   setManusConfigured(!!d.manusConfigured);
   } catch(e) { setError(e instanceof Error?e.message:"وقع خطأ أثناء التحميل"); }
   finally { setLoading(false); }
  }
@@ -46,6 +52,31 @@ export default function AISettingsPage() {
   } catch(e) {
    setGeminiResults(old=>({...old,[slot]:`✕ ${e instanceof Error?e.message:"وقع خطأ أثناء الاختبار"}`}));
   } finally { setGeminiTesting(null); }
+ }
+ async function testManus() {
+  setManusTesting(true);
+  setManusResult("جاري التحقق من المفتاح بطلب قراءة فقط...");
+  try {
+   const r=await fetch("/api/settings/ai/test-manus",{method:"POST"});
+   const d=await r.json();
+   if(!r.ok||!d.ok) throw new Error(d.error||"فشل اختبار الاتصال");
+   setManusResult("✓ "+d.message);
+  } catch(e) {
+   setManusResult("✕ "+(e instanceof Error?e.message:"وقع خطأ أثناء الاختبار"));
+  } finally { setManusTesting(false); }
+ }
+ async function testManusAudio() {
+  setManusAudioTesting(true);
+  setManusAudioResult("جاري إنشاء مهمة صوتية واحدة في Manus؛ قد تستهلك Credits...");
+  try {
+   const r=await fetch("/api/settings/ai/test-manus-audio",{method:"POST"});
+   const d=await r.json();
+   if(!r.ok||!d.ok) throw new Error(d.error||"تعذر إنشاء مهمة الاختبار");
+   setManusAudioResult(d.message+" رقم المهمة: "+d.taskId);
+   if(d.taskUrl) window.open(d.taskUrl,"_blank","noopener,noreferrer");
+  } catch(e) {
+   setManusAudioResult("✕ "+(e instanceof Error?e.message:"وقع خطأ أثناء إنشاء الاختبار"));
+  } finally { setManusAudioTesting(false); }
  }
  async function save() {
   setSaving(true); setError(""); setNotice("");
@@ -85,6 +116,24 @@ export default function AISettingsPage() {
     </div>)}
    </div>
   </section>
+  <section style={{...card,marginTop:18,borderColor:"#66542f"}}>
+   <div className="eyebrow">MANUS / DORMANT CONNECTION</div>
+   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
+    <div><h2 className="section-title">Manus API — اتصال تجريبي فقط</h2>
+     <p className="muted" style={{fontSize:12,lineHeight:1.8}}>Manus متاح كمزوّد صوت اختياري بجانب Hakim. اختبار الاتصال هنا للقراءة فقط ولا يستهلك Credits؛ توليد الصوت الفعلي يتم فقط عند اختيار Manus واستعماله.</p>
+    </div>
+    <span style={{fontSize:12,color:manusConfigured?"#78dfb7":"#ffc17d"}}>{manusConfigured?"المفتاح موجود فالسيرفر":"MANUS_API_KEY غير مهيأ"}</span>
+   </div>
+   <div className="muted" style={{fontSize:11,marginTop:8}}>اسم متغير البيئة: MANUS_API_KEY — لا تلصق المفتاح داخل الصفحة أو المحادثة.</div>
+   <button className="btn secondary" style={{marginTop:14}} onClick={()=>void testManus()} disabled={manusTesting||!manusConfigured}>{manusTesting?"جاري الاختبار…":"اختبار اتصال آمن (بدون Credits)"}</button>
+   {manusResult&&<p style={{fontSize:12,lineHeight:1.8,marginTop:12,overflowWrap:"anywhere",color:manusResult.startsWith("✓")?"#8ce0bb":"#ffb7c0"}}>{manusResult}</p>}
+   <div style={{borderTop:"1px solid #66542f",marginTop:18,paddingTop:16}}>
+    <div style={{fontSize:13,fontWeight:700}}>تجربة مستقلة لمهمة صوتية قصيرة</div>
+    <p className="muted" style={{fontSize:12,lineHeight:1.8}}>سينشئ هذا الزر مهمة واحدة قصيرة في Manus لطلب ملف MP3 أو WAV بالعربية. قد تستهلك المهمة Credits. لن يتم تغيير مزوّد Hakim أو تشغيلها على مشاريعك.</p>
+    <button className="btn primary" style={{marginTop:10}} onClick={()=>void testManusAudio()} disabled={manusAudioTesting||!manusConfigured}>{manusAudioTesting?"جاري إنشاء المهمة…":"إنشاء تجربة صوتية واحدة عبر Manus"}</button>
+    {manusAudioResult&&<p style={{fontSize:12,lineHeight:1.8,marginTop:12,overflowWrap:"anywhere",color:manusAudioResult.startsWith("✕")?"#ffb7c0":"#8ce0bb"}}>{manusAudioResult}</p>}
+   </div>
+  </section>
   <section style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,300px),1fr))",gap:14,marginTop:18}}>
    <article style={card}>
     <div className="eyebrow">01 / TEXT GENERATION</div><h2 className="section-title">الكتابة والقصص</h2><p className="muted" style={{fontSize:13,lineHeight:1.8}}>المزوّد المستخدم في Central Brain لإنشاء القصص والسكريبتات.</p>
@@ -100,9 +149,9 @@ export default function AISettingsPage() {
    </article>
    <article style={card}>
     <div className="eyebrow">03 / VOICE GENERATION</div><h2 className="section-title">تحويل النص إلى صوت</h2><p className="muted" style={{fontSize:13,lineHeight:1.8}}>إعدادات الصوت المستعملة فالفقرات وتجربة الأصوات.</p>
-    <label style={label}>المزوّد</label><select style={field} value={settings.audioProvider} disabled><option value="hakim">Hakim AI</option></select>
+    <label style={label}>المزوّد</label><select style={field} value={settings.audioProvider} disabled={loading} onChange={e=>change("audioProvider",e.target.value as Settings["audioProvider"])}>{providerOption("hakim","Hakim AI")}{providerOption("manus","Manus AI · صوت الراوي السينمائي")}</select>
     <label style={label}>الموديل المعتمد (ثابت)</label><div style={{...field,opacity:0.85,cursor:"not-allowed"}} aria-readonly="true">{settings.audioModel}</div>
-    <p className="muted" style={{fontSize:12,marginTop:12}}>حالياً Hakim هو المزوّد الصوتي المربوط فعلياً. بنية إضافة مزوّدات أخرى محفوظة للتوسعة.</p>
+    <p className="muted" style={{fontSize:12,marginTop:12}}>Hakim وManus متاحان للاختيار. Manus يستعمل تلقائياً برومبت الراوي السينمائي الموحد، ويتابع المهمة حتى استرجاع ملف الصوت وحفظه.</p>
    </article>
   </section>
   <section style={{...card,marginTop:16}}>
