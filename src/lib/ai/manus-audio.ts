@@ -6,7 +6,8 @@ type ManusMessage = {
   status_update?: { agent_status?: string };
   error_message?: { content?: string };
 };
-export const MANUS_NARRATOR_PROMPT = "صوت راوي رجولي بالغ، عميق ودافئ، بنبرة سينمائية غامضة ورصينة. نطق عربي فصيح واضح وسليم، بسرعة متوسطة وثابتة، وأداء طبيعي متزن مع إحساس درامي يناسب الحكايات والأساطير. حافظ على نفس هوية الصوت وطبقته وشخصيته في جميع الفقرات، مع تغيير التعبير والإحساس حسب أحداث القصة دون تغيير هوية الراوي.";
+export const SHARED_NARRATOR_PROMPT = "Adult male narrator voice, low and deep, warm and smooth. Language: Modern Standard Arabic (ar-001). Style: warm, cinematic, restrained, moderately brisk. Medium pace leaning slightly brisk. Clear pronunciation and precise Arabic articulation, calm and dignified tone, natural pauses after punctuation. No exaggeration, no sound effects. Maintain one consistent narrator identity, pitch, and timbre across every paragraph; vary only subtle expression to fit the story.";
+export const MANUS_NARRATOR_PROMPT = SHARED_NARRATOR_PROMPT;
 
 function apiKey() {
   const key = process.env.MANUS_API_KEY;
@@ -16,14 +17,16 @@ function apiKey() {
 
 export async function createManusAudioTask(text: string, voiceProfile?: string) {
   const prompt = [
-    "حوّل النص التالي إلى تسجيل صوتي فقط، ولا تنشئ فيديو أو صوراً أو مستندات إضافية.",
+    "You are an audio-production agent. Complete the audio generation autonomously in this task. Do not ask the user questions, do not request confirmation or approval, and do not pause for interactive input. If a detail is unspecified, use the voice and production settings below.",
+    "Generate audio only. Do not create videos, images, slides, documents, or research reports.",
+    "Use the preset voice Algieba and Modern Standard Arabic language/locale ar-001 if the voice controls are available. If that exact preset is unavailable, use the closest adult male Arabic narrator voice matching the description and continue without asking.",
     "أخرج ملفاً صوتياً قابلاً للتنزيل بصيغة MP3 مفضلة (أو WAV عند تعذر MP3)، واحتفظ بالنص كما هو دون تلخيص أو إعادة صياغة أو إضافة كلمات.",
-    "هوية الراوي والأداء الصوتي المطلوب:",
-    MANUS_NARRATOR_PROMPT,
+    "VOICE DIRECTION — follow exactly:",
+    SHARED_NARRATOR_PROMPT,
     voiceProfile?.trim() ? "تعليمات أداء إضافية للمشروع: " + voiceProfile.trim() : "",
     "النص المراد نطقه حرفياً:",
     text,
-    "لا تشترِ أو تشترك في أي خدمة، ولا تطلب بيانات دفع أو مفاتيح. إذا تعذر توليد ملف صوتي حقيقي، صرّح بذلك بوضوح ولا تدّعِ النجاح."
+    "Return the actual generated audio file as an MP3 attachment (WAV only if MP3 is unavailable). Do not merely describe the audio or provide instructions. Do not purchase or subscribe to any service, and never ask for payment details or API keys. If audio generation is technically unavailable, finish the task with a clear explanation rather than asking the user for clarification."
   ].filter(Boolean).join("\n\n");
 
   const response = await fetch(MANUS_API + "/task.create", {
