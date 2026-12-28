@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAISettings } from "@/lib/ai/settings";
+import { createManusAudioTask, MANUS_NARRATOR_PROMPT } from "@/lib/ai/manus-audio";
 
 type Context = { params: Promise<{ projectId: string; scriptId: string; paragraphId: string }> };
 
@@ -8,7 +9,6 @@ export async function POST(_req: Request, { params }: Context) {
   const { projectId, scriptId, paragraphId } = await params;
   const aiSettings = await getAISettings();
   const apiKey = aiSettings.audioProvider === "hakim" ? process.env.HAKIM_API_KEY : undefined;
-  if (!apiKey) return NextResponse.json({ error: "خاصك HAKIM_API_KEY فـ Vercel Environment Variables." }, { status: 503 });
   try {
     const paragraph = await prisma.scriptParagraph.findFirst({
       where: { id: paragraphId, scriptId, script: { projectId } },
@@ -19,6 +19,11 @@ export async function POST(_req: Request, { params }: Context) {
     if (!input) return NextResponse.json({ error: "الفقرة خاوية." }, { status: 400 });
     if (input.length > 5000) return NextResponse.json({ error: "هاد الفقرة طويلة بزاف للتجربة. قسمها لفقرات أقل من 5000 حرف." }, { status: 400 });
     const project = paragraph.script.project;
+    if (aiSettings.audioProvider === "manus") {
+      const task = await createManusAudioTask(input, project.narratorVoiceProfile || MANUS_NARRATOR_PROMPT);
+      return NextResponse.json({ ok: true, pending: true, provider: "manus", ...task });
+    }
+    if (!apiKey) return NextResponse.json({ error: "خاصك تضيف HAKIM_API_KEY فـ Vercel Environment Variables." }, { status: 503 });
     const voiceMode = project.voiceMode || "single";
     let voice = project.narratorVoiceId;
     let voicePrompt = project.narratorVoiceProfile || "";
