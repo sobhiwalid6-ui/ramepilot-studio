@@ -18,6 +18,9 @@ export default function AISettingsPage() {
  const [geminiKeys,setGeminiKeys]=useState({primary:false,secondary:false});
  const [geminiTesting,setGeminiTesting]=useState<"primary"|"secondary"|null>(null);
  const [geminiResults,setGeminiResults]=useState<Record<string,string>>({});
+ const [manusConfigured,setManusConfigured]=useState(false);
+ const [manusTesting,setManusTesting]=useState(false);
+ const [manusResult,setManusResult]=useState("");
  const configured=useMemo(()=>new Set(providers.filter(p=>p.configured).map(p=>p.name)),[providers]);
  async function load() {
   setLoading(true); setError("");
@@ -28,6 +31,7 @@ export default function AISettingsPage() {
    setProviders(d.providers||[]);
    setSettings(d.settings||initial);
    setGeminiKeys(d.geminiKeys||{primary:false,secondary:false});
+   setManusConfigured(!!d.manusConfigured);
   } catch(e) { setError(e instanceof Error?e.message:"وقع خطأ أثناء التحميل"); }
   finally { setLoading(false); }
  }
@@ -46,6 +50,18 @@ export default function AISettingsPage() {
   } catch(e) {
    setGeminiResults(old=>({...old,[slot]:`✕ ${e instanceof Error?e.message:"وقع خطأ أثناء الاختبار"}`}));
   } finally { setGeminiTesting(null); }
+ }
+ async function testManus() {
+  setManusTesting(true);
+  setManusResult("جاري التحقق من المفتاح بطلب قراءة فقط...");
+  try {
+   const r=await fetch("/api/settings/ai/test-manus",{method:"POST"});
+   const d=await r.json();
+   if(!r.ok||!d.ok) throw new Error(d.error||"فشل اختبار الاتصال");
+   setManusResult("✓ "+d.message);
+  } catch(e) {
+   setManusResult("✕ "+(e instanceof Error?e.message:"وقع خطأ أثناء الاختبار"));
+  } finally { setManusTesting(false); }
  }
  async function save() {
   setSaving(true); setError(""); setNotice("");
@@ -84,6 +100,18 @@ export default function AISettingsPage() {
      {geminiResults[item.slot]&&<p style={{fontSize:12,lineHeight:1.7,marginTop:10,overflowWrap:"anywhere",color:geminiResults[item.slot].startsWith("✓")?"#8ce0bb":"#ffb7c0"}}>{geminiResults[item.slot]}</p>}
     </div>)}
    </div>
+  </section>
+  <section style={{...card,marginTop:18,borderColor:"#66542f"}}>
+   <div className="eyebrow">MANUS / DORMANT CONNECTION</div>
+   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
+    <div><h2 className="section-title">Manus API — اتصال تجريبي فقط</h2>
+     <p className="muted" style={{fontSize:12,lineHeight:1.8}}>مزوّد مؤجل وغير مربوط بتوليد الصوت أو الإنتاج. الاختبار كيتحقق من هوية الحساب عبر user.me للقراءة فقط، بلا إنشاء مهام وبلا استهلاك Credits.</p>
+    </div>
+    <span style={{fontSize:12,color:manusConfigured?"#78dfb7":"#ffc17d"}}>{manusConfigured?"المفتاح موجود فالسيرفر":"MANUS_API_KEY غير مهيأ"}</span>
+   </div>
+   <div className="muted" style={{fontSize:11,marginTop:8}}>اسم متغير البيئة: MANUS_API_KEY — لا تلصق المفتاح داخل الصفحة أو المحادثة.</div>
+   <button className="btn secondary" style={{marginTop:14}} onClick={()=>void testManus()} disabled={manusTesting||!manusConfigured}>{manusTesting?"جاري الاختبار…":"اختبار اتصال آمن (بدون Credits)"}</button>
+   {manusResult&&<p style={{fontSize:12,lineHeight:1.8,marginTop:12,overflowWrap:"anywhere",color:manusResult.startsWith("✓")?"#8ce0bb":"#ffb7c0"}}>{manusResult}</p>}
   </section>
   <section style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(100%,300px),1fr))",gap:14,marginTop:18}}>
    <article style={card}>
