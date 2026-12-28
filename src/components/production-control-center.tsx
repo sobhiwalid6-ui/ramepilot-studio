@@ -11,6 +11,29 @@ type Summary = {
 };
 type StageKey = "script" | "world" | "images" | "audio" | "montage" | "export";
 type Props = { projectId: string; onNavigate: (tab: string) => void };
+const LOCAL_MONTAGE_PREFIX = "framepilot:montage-progress:";
+function readLocalMontage(projectId: string): Checkpoint | null {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_MONTAGE_PREFIX + projectId);
+    if (!raw) return null;
+    const value = JSON.parse(raw) as Checkpoint;
+    if (!["running", "completed", "failed"].includes(value.status)) return null;
+    return { status: value.status, progress: Math.max(0, Math.min(100, Number(value.progress) || 0)), error: value.error || null, updatedAt: value.updatedAt || new Date().toISOString() };
+  } catch { return null; }
+}
+function saveLocalMontage(projectId: string, checkpoint: Checkpoint) {
+  try { window.localStorage.setItem(LOCAL_MONTAGE_PREFIX + projectId, JSON.stringify(checkpoint)); } catch {}
+}
+function mergeLocalMontage(projectId: string, summary: Summary): Summary {
+  const local = readLocalMontage(projectId);
+  if (!local) return summary;
+  const server = summary.checkpoints.montage;
+  if (server?.status === "completed" && server.progress >= 100 && local.status !== "completed") return summary;
+  if (local.status === "completed" || !server || local.updatedAt >= server.updatedAt || (local.status === "running" && server.status !== "completed")) {
+    return { ...summary, checkpoints: { ...summary.checkpoints, montage: local } };
+  }
+  return summary;
+}
 async function api(url: string, init?: RequestInit) {
   const response = await fetch(url, { ...init, headers: { "Content-Type": "application/json", ...(init?.headers || {}) }, cache: "no-store" });
   const data = await response.json();
@@ -34,8 +57,9 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
   const base = "/api/projects/" + projectId + "/production";
   const refresh = useCallback(async () => {
     const data = await api(base);
-    setSummary(data.summary);
-    return data.summary as Summary;
+    const merged = mergeLocalMontage(projectId, data.summary as Summary);
+    setSummary(merged);
+    return merged;
   }, [base]);
   async function checkpoint(stage: StageKey, action: "start" | "resume" | "progress" | "fail" | "complete", message?: string, progress?: number) {
     await api(base, { method: "POST", body: JSON.stringify({ stage, action, error: message, progress }) });
@@ -47,15 +71,16 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
       try {
         const data = await api(base);
         if (active) setSummary(current => {
-          if (!current) return data.summary;
+          const incoming = mergeLocalMontage(projectId, data.summary as Summary);
+          if (!current) return incoming;
           const live = current.checkpoints.montage;
-          const persisted = data.summary.checkpoints.montage;
+          const persisted = incoming.checkpoints.montage;
           // Do not let polling overwrite fresher in-memory iframe progress when
           // the database checkpoint table is unavailable or temporarily stale.
           if (live?.status === "running" && (!persisted || persisted.status !== "running" || persisted.progress < live.progress)) {
-            return { ...data.summary, checkpoints: { ...data.summary.checkpoints, montage: live } };
+            return { ...incoming, checkpoints: { ...incoming.checkpoints, montage: live } };
           }
-          return data.summary;
+          return incoming;
         });
       }
       catch (e) { if (active) setError(e instanceof Error ? e.message : "تعذر تحميل التقدم"); }
@@ -147,6 +172,7 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
           return;
         }
         setStatus("اكتملت الصور والتسجيلات. كنبدأو دابا تجميع المعاينة؛ بقى فهاد الصفحة وغادي تشوف التقدم حتى 100%.");
+        saveLocalMontage(projectId, { status: "running", progress: 0, error: null, updatedAt: new Date().toISOString() });
         // Checkpoint storage is best-effort: a missing RenderJob table must not block
         // the browser renderer. Live progress is also streamed from the iframe.
         try { await checkpoint("montage", "start", undefined, 0); }
@@ -184,12 +210,16 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
       const data = event.data as { type?: string; projectId?: string; status?: string; progress?: number; error?: string };
       if (data?.type !== "framepilot:montage-progress" || data.projectId !== projectId) return;
       const progress = Math.max(0, Math.min(100, Math.round(Number(data.progress) || 0)));
+      const localCheckpoint: Checkpoint = {
+        status: data.status === "completed" ? "completed" : data.status === "failed" ? "failed" : "running",
+        progress, error: data.error || null, updatedAt: new Date().toISOString()
+      };
+      saveLocalMontage(projectId, localCheckpoint);
       setSummary(current => {
         if (!current) return current;
         const previous = current.checkpoints.montage;
         return { ...current, checkpoints: { ...current.checkpoints, montage: {
-          status: data.status === "completed" ? "completed" : data.status === "failed" ? "failed" : "running",
-          progress, error: data.error || null, updatedAt: new Date().toISOString()
+          ...localCheckpoint
         } } };
       });
       if (data.status === "completed") {
@@ -232,7 +262,6 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
   const productionRows=rows.filter(row=>row.key!=="export");
   const calculatedOverall=productionRows.length?Math.round(productionRows.reduce((n,row)=>n+row.value,0)/productionRows.length):0;
   const overall=productionRows.every(row=>row.complete)?100:Math.min(99,calculatedOverall);
-  const montageProgress=s?.checkpoints.montage?.progress??0;
   return <section className="card">
     <div className="eyebrow">FRAMEPILOT / PRODUCTION STATUS</div>
     <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}>
@@ -245,11 +274,6 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
         <div className="progress"><i style={{width:overall+"%"}}/></div>
         <p className="muted" style={{fontSize:12,marginBottom:10}}>نمط المشروع: {s.mode==="automatic"?"أوتوماتيكي":"يدوي"} · التقدم حتى جاهزية المعاينة؛ تصدير MP4 مرحلة مستقلة.</p>
         {s.mode==="automatic"&&<button className="btn" disabled={!!running||autoPipeline||montageRunnerActive||productionRows.every(row=>row.complete)} onClick={()=>void runAllAvailable()}>{montageRunnerActive?"جاري تجميع المعاينة…":autoPipeline?"جاري تنفيذ المراحل…":"✦ تشغيل / استكمال الإنتاج الأوتوماتيكي"}</button>}</div>
-      {montageRunnerActive&&<div className="card" style={{marginTop:12,background:"#0d121a"}}>
-        <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center"}}><b>تجميع الفيديو للمعاينة</b><b>{montageProgress}%</b></div>
-        <div className="progress"><i style={{width:montageProgress+"%"}}/></div>
-        <p className="muted" role="status" style={{fontSize:12,marginBottom:0}}>المحرّك كيركب المشاهد والصوت فخلفية هاد الصفحة. ما تحتاجش تفتح استوديو المونتاج أو تخرج من هنا.</p>
-      </div>}
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(230px,1fr))",gap:10,marginTop:12}}>
         {rows.map(row=><article className="card" key={row.code} style={{margin:0}}>
           <div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center"}}><span className="eyebrow">STAGE {row.code}</span><b style={{fontSize:18}}>{row.value}%</b></div>
