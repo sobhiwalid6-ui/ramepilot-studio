@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getAISettings } from "@/lib/ai/settings";
-import { createManusAudioTask, MANUS_NARRATOR_PROMPT } from "@/lib/ai/manus-audio";
+import { createManusAudioTask, MANUS_NARRATOR_PROMPT, SHARED_NARRATOR_PROMPT } from "@/lib/ai/manus-audio";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,8 +32,8 @@ export async function POST(req: Request) {
     };
 
     // Hakim only supports delivery prompting on Mulhim v3.
-    if (model === "hakim-v3" && body.voiceProfile) {
-      payload.voice_prompt = body.voiceProfile;
+    if (model === "hakim-v3") {
+      payload.voice_prompt = SHARED_NARRATOR_PROMPT;
     }
 
     const response = await fetch("https://api.tryhakim.ai/v1/audio/speech", {
