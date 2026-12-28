@@ -15,7 +15,7 @@ export async function POST(_req: Request, { params }: Context) {
       include: { script: { include: { project: true } } },
     });
     if (!paragraph) return NextResponse.json({ error: "الفقرة غير موجودة." }, { status: 404 });
-    if (aiSettings.audioProvider === "manus" && paragraph.status?.startsWith("manus_pending:")) {
+    if (paragraph.status?.startsWith("manus_pending:")) {
       const existingTaskId = paragraph.status.slice("manus_pending:".length);
       return NextResponse.json({ ok: true, pending: true, provider: "manus", taskId: existingTaskId, taskUrl: "https://manus.im/app/" + existingTaskId, resumed: true });
     }
