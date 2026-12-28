@@ -134,12 +134,11 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
           return;
         }
         setStatus("اكتملت الصور والتسجيلات. كنبدأو دابا تجميع المعاينة؛ بقى فهاد الصفحة وغادي تشوف التقدم حتى 100%.");
-        try {
-          await checkpoint("montage", "start", undefined, 0);
-        } catch (e) {
-          setError(e instanceof Error ? e.message : "تعذر حفظ بداية مرحلة المونتاج.");
-          setStatus("ما بديناش تركيب المعاينة حيث تعذر تسجيل تقدم المرحلة.");
-          return;
+        // Checkpoint storage is best-effort: a missing RenderJob table must not block
+        // the browser renderer. Live progress is also streamed from the iframe.
+        try { await checkpoint("montage", "start", undefined, 0); }
+        catch (e) {
+          setStatus("بدأنا تركيب المعاينة. ملاحظة: تعذر حفظ سجل التقدم في قاعدة البيانات، لكن التقدم الحي سيبقى ظاهراً هنا.");
         }
         setMontageRunnerStarted(false);
         setMontageRunnerActive(true);
@@ -166,6 +165,34 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
       setStatus("توقف تجميع المعاينة؛ تقدر تستكمل المرحلة من نفس لوحة الإنتاج.");
     }
   }, [montageRunnerActive, montageRunnerStarted, summary?.checkpoints.montage?.status, summary?.checkpoints.montage?.progress, summary?.checkpoints.montage?.error]);
+  useEffect(() => {
+    function handleMontageMessage(event: MessageEvent) {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as { type?: string; projectId?: string; status?: string; progress?: number; error?: string };
+      if (data?.type !== "framepilot:montage-progress" || data.projectId !== projectId) return;
+      const progress = Math.max(0, Math.min(100, Math.round(Number(data.progress) || 0)));
+      setSummary(current => {
+        if (!current) return current;
+        const previous = current.checkpoints.montage;
+        return { ...current, checkpoints: { ...current.checkpoints, montage: {
+          status: data.status === "completed" ? "completed" : data.status === "failed" ? "failed" : "running",
+          progress, error: data.error || null, updatedAt: new Date().toISOString()
+        } } };
+      });
+      if (data.status === "completed") {
+        setMontageRunnerActive(false);
+        setStatus("اكتمل تجميع الفيديو للمعاينة وتحفظ بنجاح. التقدم العام وصل 100%.");
+        setError("");
+      } else if (data.status === "failed") {
+        setMontageRunnerActive(false);
+        setError(data.error || "توقف تجميع فيديو المعاينة بسبب خطأ.");
+        setStatus("توقف تجميع المعاينة؛ تقدر تعاود المحاولة.");
+      }
+    }
+    window.addEventListener("message", handleMontageMessage);
+    return () => window.removeEventListener("message", handleMontageMessage);
+  }, [projectId]);
+
   function togglePause() { const next=!pauseRef.current; pauseRef.current=next; setPaused(next); setStatus(next?"توقف مؤقتاً بعد المهمة الحالية…":"استكمال الطابور…"); }
   function stopQueue() { stopRef.current=true; pauseRef.current=false; setPaused(false); setStatus("كنوقفو الطابور بعد المهمة الحالية…"); }
 
