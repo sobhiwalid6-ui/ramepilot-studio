@@ -528,7 +528,7 @@ export default function VideoEditorPage() {
               const elapsed=(performance.now()-start)/1000;
               const overallProgress = Math.min(99, 20 + Math.round(((globalOffset + elapsed) / Math.max(totalSeconds, 1)) * 78));
               if (overallProgress !== lastProgress) { lastProgress = overallProgress; updateRenderProgress(overallProgress); }
-              drawFrame(ctx,image,width,height,scene?.title||"مشهد",clip.showCaption?paragraphs.filter(p=>clip.paragraphIds.includes(p.id)).map(p=>p.text).join(" ")||scene?.narration||"":"",Math.min(1,elapsed/duration),Math.min(1,elapsed/0.55,(duration-elapsed)/0.45));
+              drawFrame(ctx,image,width,height,scene?.title||"مشهد",clip.showCaption?paragraphs.filter(p=>clip.paragraphIds.includes(p.id)).map(p=>p.text).join(" ")||scene?.narration||"":"",Math.min(1,elapsed/duration),Math.min(1,elapsed/0.55,(duration-elapsed)/0.45),scene?.motionMode,clip.sceneId);
               if(elapsed<duration)requestAnimationFrame(frame);else resolve();
             };
             requestAnimationFrame(frame);
