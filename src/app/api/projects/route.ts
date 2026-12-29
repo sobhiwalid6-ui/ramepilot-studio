@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { ensureStudioStatsTable } from "@/lib/studio-stats";
 
 export const dynamic = "force-dynamic";
 const schema = z.object({
@@ -18,6 +19,7 @@ export async function GET() {
     const current = projects.reduce((v, p) => ({ images: v.images + p._count.imageAssets, characters: v.characters + p._count.characters }), { images: 0, characters: 0 });
     let stats = { projectsCreated: projects.length, projectsDeleted: 0, imagesGenerated: current.images, imagesDeleted: 0, charactersCreated: current.characters, charactersDeleted: 0 };
     try {
+      await ensureStudioStatsTable();
       const saved = await prisma.studioStats.findUnique({ where: { id: "global" } }) || await prisma.studioStats.create({ data: { id: "global" } });
       stats = { projectsCreated: Math.max(saved.projectsCreated, projects.length + saved.projectsDeleted), projectsDeleted: saved.projectsDeleted, imagesGenerated: Math.max(saved.imagesGenerated, current.images + saved.imagesDeleted), imagesDeleted: saved.imagesDeleted, charactersCreated: Math.max(saved.charactersCreated, current.characters + saved.charactersDeleted), charactersDeleted: saved.charactersDeleted };
     } catch (statsError) {
@@ -42,7 +44,7 @@ export async function POST(req: Request) {
   }
   try {
     const project = await prisma.project.create({ data: body });
-    try { await prisma.studioStats.upsert({ where: { id: "global" }, create: { id: "global", projectsCreated: 1 }, update: { projectsCreated: { increment: 1 } } }); } catch (statsError) { console.error("Studio project counter update failed", statsError); }
+    try { await ensureStudioStatsTable(); await prisma.studioStats.upsert({ where: { id: "global" }, create: { id: "global", projectsCreated: 1 }, update: { projectsCreated: { increment: 1 } } }); } catch (statsError) { console.error("Studio project counter update failed", statsError); }
     return NextResponse.json({ project }, { status: 201 });
   } catch (error) {
     console.error("POST /api/projects failed", error);
