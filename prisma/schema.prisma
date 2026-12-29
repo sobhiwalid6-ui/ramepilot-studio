@@ -154,3 +154,15 @@ model RenderJob {
   @@index([status, createdAt])
   @@index([projectId, createdAt])
 }
+
+
+model StudioStats {
+ id String @id @default("global")
+ projectsCreated Int @default(0)
+ projectsDeleted Int @default(0)
+ imagesGenerated Int @default(0)
+ imagesDeleted Int @default(0)
+ charactersCreated Int @default(0)
+ charactersDeleted Int @default(0)
+ updatedAt DateTime @updatedAt
+}
