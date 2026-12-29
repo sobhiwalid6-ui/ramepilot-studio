@@ -116,7 +116,7 @@ export default function VideoEditorPage() {
   const currentScene = project?.scenes.find(scene => scene.id === currentClip?.sceneId);
   const currentImage = images.find(image => image.id === currentClip?.imageId);
   const currentParagraphs = paragraphs.filter(item => currentClip?.paragraphIds.includes(item.id));
-  const masterAudioScript = scripts.find(script => script.id === masterAudioScriptId && !!script.fullAudioUrl) || scripts.find(script => !!script.fullAudioUrl) || null;
+  const masterAudioScript = masterAudioScriptId === "none" ? null : scripts.find(script => script.id === masterAudioScriptId && !!script.fullAudioUrl) || (!masterAudioScriptId ? scripts.find(script => !!script.fullAudioUrl) : null) || null;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -607,6 +607,7 @@ export default function VideoEditorPage() {
           <div><h2 className="section-title" style={{marginBottom:5}}>الإنتاج الأوتوماتيكي</h2><p className="muted" style={{margin:0,fontSize:13}}>FramePilot كيربط المشاهد بالصور والتسجيلات، كيحسب المدة، وكيبني الفيديو بوحدو.</p></div>
           <button className="btn" disabled={autoBuilding||rendering||!project?.scenes.length} onClick={()=>void runAutomaticProduction()}>{autoBuilding?"كنرتبو المشروع…":rendering?"كنركبو الفيديو…":"تركيب القصة كاملة للمعاينة"}</button>
         </div>
+        <div style={{marginTop:14,padding:12,borderRadius:12,border:"1px solid #34445c"}}><label style={{display:"block",fontSize:13,fontWeight:700,marginBottom:7}}>🎧 مصدر الصوت الرئيسي للفيديو</label><select className="field" value={masterAudioScript?.id || (masterAudioScriptId==="none"?"none":"")} onChange={e=>setMasterAudioScriptId(e.target.value)}><option value="">اختيار تلقائي لأول قصة عندها صوت كامل</option><option value="none">استعمال أصوات الفقرات المرتبطة بالمشاهد</option>{scripts.filter(script=>!!script.fullAudioUrl).map(script=><option key={script.id} value={script.id}>{script.title} · {script.fullAudioSource==="upload"?"صوت مرفوع": "صوت مولّد"}</option>)}</select>{masterAudioScript?.fullAudioUrl?<><audio controls preload="metadata" src={masterAudioScript.fullAudioUrl} style={{width:"100%",marginTop:8}}/><p className="muted" style={{fontSize:12,margin:"6px 0 0"}}>غادي نستعملو هاد التسجيل كمسار سرد واحد للفيديو كامل، ونتجاهلو أصوات الفقرات باش ما يتعاودش الصوت.</p></>:<p className="muted" style={{fontSize:12,margin:"6px 0 0"}}>الفيديو غادي يستعمل تسجيلات الفقرات المرتبطة بكل مشهد.</p>}</div>
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:10,marginTop:16}}>
           <div className="card"><div className="muted" style={{fontSize:12}}>المشاهد</div><b style={{fontSize:22}}>{clips.length}</b></div>
           <div className="card"><div className="muted" style={{fontSize:12}}>المدة التقديرية</div><b style={{fontSize:22}}>{Math.floor(totalDuration/60)}:{String(totalDuration%60).padStart(2,"0")}</b></div>
