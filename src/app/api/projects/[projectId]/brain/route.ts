@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { ensureStudioStatsTable } from "@/lib/studio-stats";
 import { getAISettings } from "@/lib/ai/settings";
 import { GoogleGenAI } from "@google/genai";
 
@@ -238,6 +239,8 @@ export async function POST(req: Request, { params }: Context) {
       }
       return { scriptId: script.id, characterIds: characters.map((item) => item.id), sceneIds: scenes.map((item) => item.id), characters: characters.length, scenes: scenes.length, paragraphs: paragraphOrder };
     });
+
+    try { if (saved.characters > 0) { await ensureStudioStatsTable(); await prisma.studioStats.upsert({ where: { id: "global" }, create: { id: "global", charactersCreated: saved.characters }, update: { charactersCreated: { increment: saved.characters } } }); } } catch (statsError) { console.error("Central Brain character counter update failed", statsError); }
 
     return NextResponse.json({ ok: true, premise: parsed.premise, synopsis: parsed.synopsis, ...saved }, { status: 201 });
   } catch (error) {
