@@ -34,6 +34,9 @@ model Scene {
   visualPrompt String   @default("")
   order        Int      @default(0)
   status       String   @default("draft")
+  motionMode   String   @default("cinematic")
+  durationMode String   @default("match_audio")
+  durationSeconds Float @default(6)
   project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   createdAt    DateTime @default(now())
   paragraphs   ScriptParagraph[]
@@ -153,4 +156,16 @@ model RenderJob {
   project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   @@index([status, createdAt])
   @@index([projectId, createdAt])
+}
+
+
+model StudioStats {
+ id String @id @default("global")
+ projectsCreated Int @default(0)
+ projectsDeleted Int @default(0)
+ imagesGenerated Int @default(0)
+ imagesDeleted Int @default(0)
+ charactersCreated Int @default(0)
+ charactersDeleted Int @default(0)
+ updatedAt DateTime @updatedAt
 }

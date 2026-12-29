@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 
-type Scene = { id: string; title: string; narration: string; visualPrompt: string; order: number };
+type Scene = { id: string; title: string; narration: string; visualPrompt: string; order: number; motionMode?: "cinematic" | "ai_full" | "smart"; durationMode?: "match_audio" | "manual"; durationSeconds?: number };
 type ImageAsset = { id: string; dataUrl: string; prompt: string; model: string; scene?: { id: string; title: string } | null; character?: { id: string; name: string } | null };
 type Paragraph = { id: string; text: string; order: number; sceneId?: string | null; audioUrl?: string | null };
-type Script = { id: string; title: string; paragraphs: Paragraph[] };
+type Script = { id: string; title: string; paragraphs: Paragraph[]; fullAudioUrl?: string | null; fullAudioMimeType?: string | null; fullAudioSource?: string | null };
 type Project = { id: string; title: string; scenes: Scene[] };
 type Clip = { sceneId: string; imageId: string; paragraphIds: string[]; duration: number; showCaption: boolean };
 type DecodedAudio = { paragraphId: string; buffer: AudioBuffer };
@@ -71,6 +71,7 @@ export default function VideoEditorPage() {
   const [project, setProject] = useState<Project | null>(null);
   const [images, setImages] = useState<ImageAsset[]>([]);
   const [scripts, setScripts] = useState<Script[]>([]);
+  const [masterAudioScriptId, setMasterAudioScriptId] = useState("");
   const [clips, setClips] = useState<Clip[]>([]);
   const [loading, setLoading] = useState(true);
   const [rendering, setRendering] = useState(false);
@@ -81,6 +82,9 @@ export default function VideoEditorPage() {
   const [converting, setConverting] = useState(false);
   const [error, setError] = useState("");
   const [previewClip, setPreviewClip] = useState(0);
+  const [previewPlaying, setPreviewPlaying] = useState(false);
+  const previewCancelRef = useRef(false);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const [previewVideoUrl, setPreviewVideoUrl] = useState("");
   const [previewVideoReady, setPreviewVideoReady] = useState(false);
   const [previewDownloadPending, setPreviewDownloadPending] = useState(false);
@@ -115,6 +119,7 @@ export default function VideoEditorPage() {
   const currentScene = project?.scenes.find(scene => scene.id === currentClip?.sceneId);
   const currentImage = images.find(image => image.id === currentClip?.imageId);
   const currentParagraphs = paragraphs.filter(item => currentClip?.paragraphIds.includes(item.id));
+  const masterAudioScript = masterAudioScriptId === "none" ? null : scripts.find(script => script.id === masterAudioScriptId && !!script.fullAudioUrl) || (!masterAudioScriptId ? scripts.find(script => !!script.fullAudioUrl) : null) || null;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -132,6 +137,7 @@ export default function VideoEditorPage() {
       setProject(nextProject);
       setImages(nextImages);
       setScripts(nextScripts);
+      setMasterAudioScriptId((current) => nextScripts.some((script: Script) => script.id === current && !!script.fullAudioUrl) ? current : nextScripts.find((script: Script) => !!script.fullAudioUrl)?.id || "");
       const initial = (nextProject.scenes || []).slice().sort((a: Scene,b: Scene)=>a.order-b.order).map((scene: Scene) => {
         const image = nextImages.find((asset: ImageAsset) => asset.scene?.id === scene.id) || nextImages.find((asset: ImageAsset) => !!asset.character);
         const assigned = nextParagraphs.filter((item: Paragraph) => item.sceneId === scene.id);
@@ -201,14 +207,14 @@ export default function VideoEditorPage() {
           sceneId: scene.id,
           imageId: image?.id || "",
           paragraphIds: chosen.map(p=>p.id),
-          duration: Math.max(4, Math.ceil(audioSeconds || estimateNarrationDuration(narration))),
+          duration: scene.durationMode === "manual" ? Math.max(1, Math.min(120, scene.durationSeconds ?? 6)) : Math.max(4, Math.ceil(audioSeconds || estimateNarrationDuration(narration))),
           showCaption: true,
         } satisfies Clip;
       }));
       setClips(next);
       setPreviewClip(0);
       const missing = next.filter(clip=>!clip.imageId).length;
-      const noAudio = next.reduce((sum,clip)=>sum+clip.paragraphIds.filter(id=>!paragraphs.find(p=>p.id===id)?.audioUrl).length,0);
+      const noAudio = masterAudioScript ? 0 : next.reduce((sum,clip)=>sum+clip.paragraphIds.filter(id=>!paragraphs.find(p=>p.id===id)?.audioUrl).length,0);
       setStatus("وجدنا ترتيب تلقائي لـ "+next.length+" مشهد. "+(missing ? missing+" مشهد خاصو صورة. " : "الصور مربوطة. ")+(noAudio ? noAudio+" فقرة مازال ما عندهاش تسجيل صوتي." : "التسجيلات المتوفرة مربوطة."));
       return next;
     } catch (e) {
@@ -218,7 +224,63 @@ export default function VideoEditorPage() {
     } finally {
       setAutoBuilding(false);
     }
-  }, [project, images, paragraphs]);
+  }, [project, images, paragraphs, masterAudioScript]);
+
+  async function playFullPreview() {
+    if (previewPlaying) {
+      previewCancelRef.current = true;
+      previewAudioRef.current?.pause();
+      setPreviewPlaying(false);
+      return;
+    }
+    if (!clips.length) return;
+    previewCancelRef.current = false;
+    setPreviewPlaying(true);
+    setError("");
+    try {
+      for (let index = 0; index < clips.length; index++) {
+        if (previewCancelRef.current) break;
+        const clip = clips[index];
+        setPreviewClip(index);
+        const sceneParagraphs = clip.paragraphIds
+          .map(id => paragraphs.find(paragraph => paragraph.id === id))
+          .filter((paragraph): paragraph is Paragraph => !!paragraph);
+        const audioParagraphs = sceneParagraphs.filter(paragraph => !!paragraph.audioUrl);
+        if (audioParagraphs.length) {
+          for (const paragraph of audioParagraphs) {
+            if (previewCancelRef.current) break;
+            const audio = new Audio(paragraph.audioUrl!);
+            previewAudioRef.current = audio;
+            await new Promise<void>(resolve => {
+              let settled = false;
+              const finish = () => { if (settled) return; settled = true; audio.onended = null; audio.onerror = null; audio.onpause = null; resolve(); };
+              audio.onended = finish;
+              audio.onerror = finish;
+              audio.onpause = finish;
+              void audio.play().catch(finish);
+            });
+          }
+        } else {
+          const waitMs = Math.max(2, clip.duration) * 1000;
+          await new Promise<void>(resolve => {
+            const started = Date.now();
+            const timer = window.setInterval(() => {
+              if (previewCancelRef.current || Date.now() - started >= waitMs) {
+                window.clearInterval(timer);
+                resolve();
+              }
+            }, 100);
+          });
+        }
+      }
+      if (!previewCancelRef.current) setStatus("سالات معاينة القصة كاملة: " + clips.length + " مشهد.");
+    } finally {
+      previewAudioRef.current?.pause();
+      previewAudioRef.current = null;
+      previewCancelRef.current = false;
+      setPreviewPlaying(false);
+    }
+  }
 
   function updateClip(index: number, patch: Partial<Clip>) {
     setClips(current => current.map((clip, i) => i === index ? { ...clip, ...patch } : clip));
@@ -235,15 +297,20 @@ export default function VideoEditorPage() {
     setPreviewClip(target);
   }
 
-  function drawFrame(ctx: CanvasRenderingContext2D, image: HTMLImageElement | null, width: number, height: number, title: string, caption: string, progress: number, fade: number) {
+  function drawFrame(ctx: CanvasRenderingContext2D, image: HTMLImageElement | null, width: number, height: number, title: string, caption: string, progress: number, fade: number, motionMode: Scene["motionMode"], sceneId: string) {
     ctx.fillStyle = "#070a12";
     ctx.fillRect(0, 0, width, height);
     if (image) {
-      const scale = Math.max(width / image.width, height / image.height) * (1.02 + progress * 0.055);
-      const w = image.width * scale;
-      const h = image.height * scale;
-      const drift = (progress - 0.5) * width * 0.025;
-      ctx.drawImage(image, (width - w) / 2 + drift, (height - h) / 2, w, h);
+      const baseScale = Math.max(width / image.width, height / image.height);
+      const seed = [...sceneId].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+      const path = motionMode === "smart" ? seed % 4 : 0;
+      const eased = progress * progress * (3 - 2 * progress);
+      const zoom = path === 1 ? 1.075 - eased * 0.045 : path === 3 ? 1.045 + eased * 0.025 : 1.025 + eased * 0.05;
+      const w = image.width * baseScale * zoom;
+      const h = image.height * baseScale * zoom;
+      const horizontal = path === 1 ? (0.5 - eased) * width * 0.035 : path === 2 ? (eased - 0.5) * width * 0.018 : (eased - 0.5) * width * 0.03;
+      const vertical = path === 2 ? (0.5 - eased) * height * 0.018 : path === 3 ? (eased - 0.5) * height * 0.012 : 0;
+      ctx.drawImage(image, (width - w) / 2 + horizontal, (height - h) / 2 + vertical, w, h);
     }
     const bandHeight = Math.round(height * 0.25);
     const band = ctx.createLinearGradient(0, height - bandHeight, 0, height);
@@ -382,9 +449,17 @@ export default function VideoEditorPage() {
         imageCache.set(clip.sceneId,image);
       }
       const audioBuffers = new Map<string, AudioBuffer>();
-      const audioParagraphs = renderClips.flatMap(clip=>clip.paragraphIds.map(id=>paragraphs.find(p=>p.id===id)).filter((p): p is Paragraph=>!!p?.audioUrl));
-      if (audioParagraphs.length) {
+      let masterAudioBuffer: AudioBuffer | null = null;
+      const audioParagraphs = masterAudioScript ? [] : renderClips.flatMap(clip=>clip.paragraphIds.map(id=>paragraphs.find(p=>p.id===id)).filter((p): p is Paragraph=>!!p?.audioUrl));
+      if (masterAudioScript?.fullAudioUrl || audioParagraphs.length) {
         audioContext = new AudioContext();
+        if (masterAudioScript?.fullAudioUrl) {
+          setStatus("كنحمّلو الصوت الكامل ديال السكريبت…");
+          const response = await fetch(masterAudioScript.fullAudioUrl);
+          if (!response.ok) throw new Error("تعذر تحميل الصوت الكامل المرتبط بالسكريبت.");
+          masterAudioBuffer = await audioContext.decodeAudioData(await response.arrayBuffer());
+          updateRenderProgress(18);
+        }
         for (let i=0;i<audioParagraphs.length;i++) {
           if (cancelRef.current) throw new Error("توقف التصدير بطلبك.");
           const paragraph=audioParagraphs[i];
@@ -397,11 +472,14 @@ export default function VideoEditorPage() {
         }
       }
       const durationByScene = new Map<string,number>();
+      const baseClipDuration = renderClips.reduce((sum,clip)=>sum+clip.duration,0) || renderClips.length;
       for(const clip of renderClips) {
         const audioDuration=clip.paragraphIds.reduce((sum,id)=>sum+(audioBuffers.get(id)?.duration||0),0);
-        durationByScene.set(clip.sceneId,Math.max(clip.duration,audioDuration||clip.duration));
+        const scene = project.scenes.find(item => item.id === clip.sceneId);
+        const sceneDuration = !masterAudioBuffer && scene?.durationMode === "manual" ? Math.max(1, Math.min(120, scene.durationSeconds ?? clip.duration)) : (masterAudioBuffer ? masterAudioBuffer.duration * (clip.duration / baseClipDuration) : Math.max(clip.duration,audioDuration||clip.duration));
+        durationByScene.set(clip.sceneId,sceneDuration);
       }
-      const totalSeconds=renderClips.reduce((sum,clip)=>sum+(durationByScene.get(clip.sceneId)||clip.duration),0);
+      const totalSeconds=masterAudioBuffer?.duration || renderClips.reduce((sum,clip)=>sum+(durationByScene.get(clip.sceneId)||clip.duration),0);
       canvasStream=canvas.captureStream(fps);
       const tracks:MediaStreamTrack[]=[...canvasStream.getVideoTracks()];
       if(audioContext) {
@@ -418,6 +496,12 @@ export default function VideoEditorPage() {
         });
         await audioContext.resume();
         recorder.start(1000);
+        if (masterAudioBuffer) {
+          const masterSource = audioContext.createBufferSource();
+          masterSource.buffer = masterAudioBuffer;
+          masterSource.connect(destination);
+          masterSource.start(audioContext.currentTime + 0.08);
+        }
         let globalOffset=0;
         for(let i=0;i<renderClips.length;i++) {
           if(cancelRef.current) throw new Error("توقف التصدير بطلبك.");
@@ -426,14 +510,19 @@ export default function VideoEditorPage() {
           const image=imageCache.get(clip.sceneId)||null;
           const duration=durationByScene.get(clip.sceneId)||clip.duration;
           let audioOffset=audioContext.currentTime + 0.08;
-          for(const id of clip.paragraphIds) {
-            const buffer=audioBuffers.get(id);
-            if(!buffer) continue;
-            const source=audioContext.createBufferSource();
-            source.buffer=buffer;
-            source.connect(destination);
-            source.start(audioOffset);
-            audioOffset+=buffer.duration;
+          if (!masterAudioBuffer) {
+            let remainingAudioSeconds = duration;
+            for (const id of clip.paragraphIds) {
+              const buffer = audioBuffers.get(id);
+              if (!buffer || remainingAudioSeconds <= 0) continue;
+              const segmentDuration = Math.min(buffer.duration, remainingAudioSeconds);
+              const source = audioContext.createBufferSource();
+              source.buffer = buffer;
+              source.connect(destination);
+              source.start(audioOffset, 0, segmentDuration);
+              audioOffset += segmentDuration;
+              remainingAudioSeconds -= segmentDuration;
+            }
           }
           setStatus("كنركبو المشهد "+(i+1)+" من "+renderClips.length+" · "+Math.round((globalOffset/Math.max(totalSeconds,1))*100)+"%");
           const start=performance.now();
@@ -448,7 +537,7 @@ export default function VideoEditorPage() {
               const fade=Math.min(1,elapsed/0.55,(duration-elapsed)/0.45);
               const selected=paragraphs.filter(p=>clip.paragraphIds.includes(p.id));
               const caption=selected.map(p=>p.text).join(" ")||scene?.narration||"";
-              drawFrame(ctx,image,width,height,scene?.title||"مشهد",clip.showCaption?caption:"",progress,fade);
+              drawFrame(ctx,image,width,height,scene?.title||"مشهد",clip.showCaption?caption:"",progress,fade,scene?.motionMode,clip.sceneId);
               if(elapsed<duration) requestAnimationFrame(frame); else resolve();
             };
             requestAnimationFrame(frame);
@@ -498,7 +587,7 @@ export default function VideoEditorPage() {
               const elapsed=(performance.now()-start)/1000;
               const overallProgress = Math.min(99, 20 + Math.round(((globalOffset + elapsed) / Math.max(totalSeconds, 1)) * 78));
               if (overallProgress !== lastProgress) { lastProgress = overallProgress; updateRenderProgress(overallProgress); }
-              drawFrame(ctx,image,width,height,scene?.title||"مشهد",clip.showCaption?paragraphs.filter(p=>clip.paragraphIds.includes(p.id)).map(p=>p.text).join(" ")||scene?.narration||"":"",Math.min(1,elapsed/duration),Math.min(1,elapsed/0.55,(duration-elapsed)/0.45));
+              drawFrame(ctx,image,width,height,scene?.title||"مشهد",clip.showCaption?paragraphs.filter(p=>clip.paragraphIds.includes(p.id)).map(p=>p.text).join(" ")||scene?.narration||"":"",Math.min(1,elapsed/duration),Math.min(1,elapsed/0.55,(duration-elapsed)/0.45),scene?.motionMode,clip.sceneId);
               if(elapsed<duration)requestAnimationFrame(frame);else resolve();
             };
             requestAnimationFrame(frame);
@@ -588,6 +677,7 @@ export default function VideoEditorPage() {
           <div><h2 className="section-title" style={{marginBottom:5}}>الإنتاج الأوتوماتيكي</h2><p className="muted" style={{margin:0,fontSize:13}}>FramePilot كيربط المشاهد بالصور والتسجيلات، كيحسب المدة، وكيبني الفيديو بوحدو.</p></div>
           <button className="btn" disabled={autoBuilding||rendering||!project?.scenes.length} onClick={()=>void runAutomaticProduction()}>{autoBuilding?"كنرتبو المشروع…":rendering?"كنركبو الفيديو…":"تركيب القصة كاملة للمعاينة"}</button>
         </div>
+        <div style={{marginTop:14,padding:12,borderRadius:12,border:"1px solid #34445c"}}><label style={{display:"block",fontSize:13,fontWeight:700,marginBottom:7}}>🎧 مصدر الصوت الرئيسي للفيديو</label><select className="field" value={masterAudioScript?.id || (masterAudioScriptId==="none"?"none":"")} onChange={e=>setMasterAudioScriptId(e.target.value)}><option value="">اختيار تلقائي لأول قصة عندها صوت كامل</option><option value="none">استعمال أصوات الفقرات المرتبطة بالمشاهد</option>{scripts.filter(script=>!!script.fullAudioUrl).map(script=><option key={script.id} value={script.id}>{script.title} · {script.fullAudioSource==="upload"?"صوت مرفوع": "صوت مولّد"}</option>)}</select>{masterAudioScript?.fullAudioUrl?<><audio controls preload="metadata" src={masterAudioScript.fullAudioUrl} style={{width:"100%",marginTop:8}}/><p className="muted" style={{fontSize:12,margin:"6px 0 0"}}>غادي نستعملو هاد التسجيل كمسار سرد واحد للفيديو كامل، ونتجاهلو أصوات الفقرات باش ما يتعاودش الصوت.</p></>:<p className="muted" style={{fontSize:12,margin:"6px 0 0"}}>الفيديو غادي يستعمل تسجيلات الفقرات المرتبطة بكل مشهد.</p>}</div>
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:10,marginTop:16}}>
           <div className="card"><div className="muted" style={{fontSize:12}}>المشاهد</div><b style={{fontSize:22}}>{clips.length}</b></div>
           <div className="card"><div className="muted" style={{fontSize:12}}>المدة التقديرية</div><b style={{fontSize:22}}>{Math.floor(totalDuration/60)}:{String(totalDuration%60).padStart(2,"0")}</b></div>
@@ -599,6 +689,17 @@ export default function VideoEditorPage() {
           <label className="muted" style={{fontSize:12}}>الجودة<select className="field" style={{marginTop:5}} value={quality} onChange={e=>setQuality(e.target.value as "720"|"1080")}><option value="720">720p – أسرع</option><option value="1080">1080p – جودة عالية</option></select></label>
           <label className="muted" style={{fontSize:12}}>معدل الإطارات<select className="field" style={{marginTop:5}} value={fps} onChange={e=>setFps(Number(e.target.value) as 24|30)}><option value={24}>24 FPS – سينمائي</option><option value={30}>30 FPS – قياسي</option></select></label>
         </div>
+      </section>
+      <section className="card" style={{marginBottom:16}}>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
+          <h2 className="section-title" style={{margin:0}}>معاينة المشاهد بالتتابع</h2>
+          <button className="btn" disabled={!clips.length || rendering || autoBuilding} onClick={()=>void playFullPreview()}>{previewPlaying?"إيقاف المعاينة":"▶ تشغيل القصة مشهداً بمشهد"}</button>
+        </div>
+        <p className="muted" style={{fontSize:12,marginTop:8}}>كتعرض كل مشهد وكتشغّل التسجيلات المرتبطة به بالتتابع. هادي معاينة خفيفة قبل أو بجانب تركيب فيديو القصة الكامل.</p>
+        <div style={{background:"#05070c",border:"1px solid #29364b",borderRadius:16,overflow:"hidden",aspectRatio:format==="landscape"?"16/9":"9/16",maxHeight:520,display:"grid",placeItems:"center"}}>
+          {currentImage?<img src={currentImage.dataUrl} alt={currentScene?.title||"مشهد"} style={{width:"100%",height:"100%",objectFit:"contain"}}/>:<div className="muted">دير التركيب التلقائي باش تربط الصور.</div>}
+        </div>
+        {currentScene&&<div style={{marginTop:12}}><b>{currentScene.title}</b><p className="muted" style={{fontSize:13,lineHeight:1.7}}>{currentParagraphs.map(p=>p.text).join(" ")||currentScene.narration}</p></div>}
       </section>
       <section className="card" style={{marginBottom:16}}>
         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}><h2 className="section-title" style={{margin:0}}>مشاهدة القصة كاملة</h2><button className="btn secondary" disabled={!clips.length || rendering || autoBuilding} onClick={()=>void renderFullPreview()}>{rendering?"كنركبو الفيديو…":"إعادة تركيب المعاينة"}</button></div>

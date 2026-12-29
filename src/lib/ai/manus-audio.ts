@@ -6,6 +6,10 @@ type ManusMessage = {
   status_update?: { agent_status?: string };
   error_message?: { content?: string };
 };
+type ManusApiError = { message?: string };
+type ManusTask = { status?: string; stop_reason?: string; has_running_background_jobs?: boolean };
+type ManusMessagesResponse = { ok?: boolean; error?: ManusApiError; messages?: ManusMessage[] };
+type ManusTaskDetailResponse = { ok?: boolean; error?: ManusApiError; task?: ManusTask };
 export const SHARED_NARRATOR_PROMPT = "Adult male narrator voice, low and deep, warm and smooth. Language: Modern Standard Arabic (ar-001). Style: warm, cinematic, restrained, moderately brisk. Medium pace leaning slightly brisk. Clear pronunciation and precise Arabic articulation, calm and dignified tone, natural pauses after punctuation. No exaggeration, no sound effects. Maintain one consistent narrator identity, pitch, and timbre across every paragraph; vary only subtle expression to fit the story.";
 export const MANUS_NARRATOR_PROMPT = SHARED_NARRATOR_PROMPT;
 
@@ -50,7 +54,7 @@ export async function createManusAudioTask(text: string, voiceProfile?: string) 
   return { taskId: String(data.task_id), taskUrl: typeof data.task_url === "string" ? data.task_url : "" };
 }
 
-export async function getManusAudioTaskResult(taskId: string) {
+export async function getManusAudioTaskResult(taskId: string, maxBytes = 4 * 1024 * 1024) {
   const key = apiKey();
   const [messagesResponse, detailResponse] = await Promise.all([
     fetch(MANUS_API + "/task.listMessages?task_id=" + encodeURIComponent(taskId) + "&order=desc&limit=50", {
@@ -61,7 +65,8 @@ export async function getManusAudioTaskResult(taskId: string) {
     })
   ]);
   const [messagesData, detailData] = await Promise.all([
-    messagesResponse.json().catch(() => null), detailResponse.json().catch(() => null)
+    messagesResponse.json().catch(() => null) as Promise<ManusMessagesResponse | null>,
+    detailResponse.json().catch(() => null) as Promise<ManusTaskDetailResponse | null>
   ]);
   if (!messagesResponse.ok || !messagesData?.ok) throw new Error(messagesData?.error?.message || "تعذر قراءة نتيجة مهمة Manus.");
   if (!detailResponse.ok || !detailData?.ok) throw new Error(detailData?.error?.message || "تعذر قراءة حالة مهمة Manus.");
@@ -83,7 +88,7 @@ export async function getManusAudioTaskResult(taskId: string) {
     const mimeRaw = (audio.content_type || download.headers.get("content-type") || "").split(";")[0].toLowerCase();
     const mimeType = mimeRaw.startsWith("audio/") ? mimeRaw : String(audio.filename || "").toLowerCase().endsWith(".mp3") ? "audio/mpeg" : "audio/wav";
     const bytes = Buffer.from(await download.arrayBuffer());
-    if (!bytes.length || bytes.length > 4 * 1024 * 1024) throw new Error("حجم ملف Manus الصوتي فارغ أو تجاوز 4MB؛ أعد التوليد بجودة MP3 مضغوطة أو قسّم الفقرة.");
+    if (!bytes.length || bytes.length > maxBytes) throw new Error("حجم ملف Manus الصوتي فارغ أو تجاوز الحد المسموح (" + Math.round(maxBytes / 1024 / 1024) + "MB).");
     return { status: "completed" as const, audioUrl: "data:" + mimeType + ";base64," + bytes.toString("base64"), bytes: bytes.length, mimeType, filename: String(audio.filename || (mimeType === "audio/mpeg" ? "manus-narration.mp3" : "manus-narration.wav")) };
   }
 
@@ -94,12 +99,27 @@ export async function getManusAudioTaskResult(taskId: string) {
     const errorEvent = messages.find((message: ManusMessage) => message?.type === "error_message");
     throw new Error(errorEvent?.error_message?.content || "مهمة Manus فشلات.");
   }
-  if (status === "waiting" || latestStatus === "waiting") {
-    return { status: "waiting" as const, message: "Manus محتاج توضيح أو تأكيد داخل المهمة قبل ما يكمل." };
+  const stopReason = String(task.stop_reason || "").toLowerCase();
+  const assistantTexts = messages
+    .filter((message: ManusMessage) => message?.type === "assistant_message")
+    .map((message: ManusMessage) => String(message?.assistant_message?.content || ""))
+    .filter(Boolean);
+  const clarificationPattern = /(need(?:s)? (?:your )?(?:clarification|confirmation|approval|input)|please clarify|please confirm|waiting for (?:your )?(?:input|response|confirmation)|محتاج(?:ة)? .*?(?:توضيح|تأكيد)|يرجى .*?(?:التوضيح|التأكيد)|خاصني .*?(?:توضيح|تأكيد))/i;
+  const asksForUser = stopReason === "ask"
+    || status === "waiting"
+    || latestStatus === "waiting"
+    || (status === "stopped" && assistantTexts.some((content: string) => clarificationPattern.test(content)));
+  if (asksForUser) {
+    return {
+      status: "waiting" as const,
+      message: "Manus وقف المهمة وطلب تدخّل أو تأكيد، وما توصلنا حتى الآن بملف صوتي. المهمة محفوظة وما خاصناش نعاودو إنشاءها.",
+    };
   }
   if (status === "stopped" && !task.has_running_background_jobs) {
-    const lastText = messages.find((message: ManusMessage) => message?.type === "assistant_message" && message?.assistant_message?.delivery_kind === "result")?.assistant_message?.content;
-    throw new Error(lastText ? "Manus سالى بلا ملف صوتي قابل للاسترجاع: " + String(lastText).slice(0, 300) : "Manus سالى المهمة ولكن ما رجّع حتى ملف WAV أو MP3.");
+    const lastText = assistantTexts.find((content: string) => content.trim().length > 0);
+    throw new Error(lastText
+      ? "Manus وقف المهمة بلا ملف صوتي قابل للاسترجاع: " + lastText.slice(0, 300)
+      : "Manus سالى المهمة ولكن ما رجّع حتى ملف WAV أو MP3.");
   }
   return { status: "running" as const, message: "Manus كينتج التسجيل الصوتي…" };
 }

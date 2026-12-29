@@ -40,6 +40,24 @@ async function api(url: string, init?: RequestInit) {
   if (!response.ok) throw new Error(data.error || "وقع خطأ");
   return data;
 }
+
+async function generateAndWaitForParagraphAudio(projectId: string, scriptId: string, paragraphId: string) {
+  const base = "/api/projects/" + projectId + "/scripts/" + scriptId + "/paragraphs/" + paragraphId + "/audio";
+  const started = await api(base, { method: "POST" });
+  if (started.audioUrl) return started;
+  if (!started.pending || !started.taskId) throw new Error(started.error || "لم يتم إنشاء مهمة صوت في Manus.");
+
+  const statusUrl = base + "/status?taskId=" + encodeURIComponent(started.taskId);
+  for (let attempt = 0; attempt < 150; attempt++) {
+    await new Promise(resolve => window.setTimeout(resolve, 4000));
+    const result = await api(statusUrl);
+    if (result.status === "completed" && result.audioUrl) return result;
+    if (result.status === "waiting") {
+      throw new Error((result.message || "مهمة Manus كتسنى تدخل منك.") + (result.taskUrl ? " افتح المهمة هنا: " + result.taskUrl : ""));
+    }
+  }
+  throw new Error("مهمة Manus مازال ما سالاتش بعد 10 دقايق. المهمة باقية محفوظة؛ استعمل استكمال باش نكملو نفس المهمة بلا ما ننشئو وحدة جديدة.");
+}
 export default function ProductionControlCenter({ projectId, onNavigate }: Props) {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -140,7 +158,7 @@ export default function ProductionControlCenter({ projectId, onNavigate }: Props
         if(stopRef.current) break;
         const item=pending[i]; setAudioProgress(prev=>prev?{...prev,current:i+1}:prev);
         setStatus("توليد الصوت للفقرة "+(i+1)+" من "+pending.length+"…");
-        try { await api("/api/projects/"+projectId+"/scripts/"+item.scriptId+"/paragraphs/"+item.paragraph.id+"/audio",{method:"POST"}); done++; }
+        try { await generateAndWaitForParagraphAudio(projectId, item.scriptId, item.paragraph.id); done++; }
         catch(e) { failed++; const msg=e instanceof Error?e.message:"تعذر توليد فقرة صوتية"; setError(msg); setAudioProgress(prev=>prev?{...prev,failed}:prev); await checkpoint("audio","fail",msg).catch(()=>{}); }
         setAudioProgress(prev=>prev?{...prev,done,current:null}:prev);
         await refresh();

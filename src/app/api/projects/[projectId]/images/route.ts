@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getAISettings } from "@/lib/ai/settings";
+import { ensureStudioStatsTable } from "@/lib/studio-stats";
+import { ensureSceneMotionColumns } from "@/lib/scene-motion-schema";
 
 type Context = { params: Promise<{ projectId: string }> };
 
@@ -50,6 +52,7 @@ export async function POST(req: Request, { params }: Context) {
   const { projectId } = await params;
   try {
     const body = bodySchema.parse(await req.json());
+    if (body.targetType === "scene") await ensureSceneMotionColumns();
     const aiSettings = await getAISettings();
     const imageProvider = aiSettings.imageProvider;
     const apiKey = imageProvider === "pollinations" ? process.env.POLLINATIONS_API_KEY : process.env.GEMINI_API_KEY;
@@ -184,6 +187,7 @@ export async function POST(req: Request, { params }: Context) {
         },
         select: { id: true, dataUrl: true, prompt: true, model: true, mimeType: true, createdAt: true },
       });
+      try { await ensureStudioStatsTable(); await prisma.studioStats.upsert({ where: { id: "global" }, create: { id: "global", imagesGenerated: 1 }, update: { imagesGenerated: { increment: 1 } } }); } catch (statsError) { console.error("Studio image counter update failed", statsError); }
       return NextResponse.json({ ok: true, asset }, { status: 201 });
     }
 
@@ -241,6 +245,7 @@ export async function POST(req: Request, { params }: Context) {
       select: { id: true, dataUrl: true, prompt: true, model: true, mimeType: true, createdAt: true },
     });
 
+    try { await prisma.studioStats.upsert({ where: { id: "global" }, create: { id: "global", imagesGenerated: 1 }, update: { imagesGenerated: { increment: 1 } } }); } catch (statsError) { console.error("Studio image counter update failed", statsError); }
     return NextResponse.json({ ok: true, asset }, { status: 201 });
   } catch (error) {
     if (error instanceof z.ZodError) {
