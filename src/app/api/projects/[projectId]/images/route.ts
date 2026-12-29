@@ -242,6 +242,7 @@ export async function POST(req: Request, { params }: Context) {
       select: { id: true, dataUrl: true, prompt: true, model: true, mimeType: true, createdAt: true },
     });
 
+    await prisma.studioStats.upsert({ where: { id: "global" }, create: { id: "global", imagesGenerated: 1 }, update: { imagesGenerated: { increment: 1 } } });
     return NextResponse.json({ ok: true, asset }, { status: 201 });
   } catch (error) {
     if (error instanceof z.ZodError) {
