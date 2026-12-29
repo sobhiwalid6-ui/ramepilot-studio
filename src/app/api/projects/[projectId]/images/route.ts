@@ -75,15 +75,9 @@ export async function POST(req: Request, { params }: Context) {
       if (!character) return NextResponse.json({ error: "الشخصية غير موجودة في هذا المشروع." }, { status: 404 });
       characterId = character.id;
       finalPrompt = [
-        "Generate one high-quality character reference image for a cinematic dark-fantasy production.",
-        "Show one single character, full body, standing in a neutral readable pose, face clearly visible, outfit and silhouette fully visible.",
-        "Use a simple atmospheric neutral background that does not distract from the character. No collage, no multiple angles, no labels, no text, no watermark.",
-        "Keep the design grounded, realistic, detailed, and suitable as a visual identity reference for future scenes.",
-        "Character name: " + character.name,
-        "Character description: " + character.description,
-        "Fixed visual bible: " + character.visualBible,
-        body.prompt ? "Additional direction: " + body.prompt : "",
-        "Portrait aspect ratio 3:4."
+        character.visualBible,
+        character.description,
+        body.prompt || ""
       ].filter(Boolean).join("\n\n");
       parts.push({ text: finalPrompt });
     } else {
@@ -133,14 +127,8 @@ export async function POST(req: Request, { params }: Context) {
         }
       }
       finalPrompt = [
-        "Generate exactly one cinematic 16:9 still image for a scene in a premium dark-fantasy film.",
-        "Use the supplied character reference images as strict identity references. Preserve each visible character's face, hair, age, body proportions, clothing, armor, colors, and distinctive features. Do not redesign them.",
-        "Scene title: " + scene.title,
-        "Scene narration: " + scene.narration,
-        "Scene visual direction: " + scene.visualPrompt,
-        body.prompt ? "Additional direction from the director: " + body.prompt : "",
-        "Create a coherent cinematic composition with clear foreground, midground and background, grounded medieval architecture, detailed environment, atmospheric volumetric lighting, dramatic but readable action, realistic anatomy, consistent costume design.",
-        "No text, captions, logos, borders, or watermarks. Landscape 16:9."
+        scene.visualPrompt,
+        body.prompt || ""
       ].filter(Boolean).join("\n\n");
       parts.push({ text: finalPrompt });
     }
