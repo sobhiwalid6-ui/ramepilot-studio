@@ -36,7 +36,7 @@ export async function POST(req: Request) {
   }
   try {
     const project = await prisma.project.create({ data: body });
-    await prisma.studioStats.upsert({ where: { id: "global" }, create: { id: "global", projectsCreated: 1 }, update: { projectsCreated: { increment: 1 } } });
+    try { await prisma.studioStats.upsert({ where: { id: "global" }, create: { id: "global", projectsCreated: 1 }, update: { projectsCreated: { increment: 1 } } }); } catch (statsError) { console.error("Studio project counter update failed", statsError); }
     return NextResponse.json({ project }, { status: 201 });
   } catch (error) {
     console.error("POST /api/projects failed", error);
