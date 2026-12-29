@@ -50,8 +50,8 @@ export async function GET(req: Request, { params }: Context) {
 export async function POST(req: Request, { params }: Context) {
   const { projectId } = await params;
   try {
-    await ensureSceneMotionColumns();
     const body = bodySchema.parse(await req.json());
+    if (body.targetType === "scene") await ensureSceneMotionColumns();
     const aiSettings = await getAISettings();
     const imageProvider = aiSettings.imageProvider;
     const apiKey = imageProvider === "pollinations" ? process.env.POLLINATIONS_API_KEY : process.env.GEMINI_API_KEY;
