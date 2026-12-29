@@ -18,7 +18,7 @@ export async function GET() {
     const current = projects.reduce((v, p) => ({ images: v.images + p._count.imageAssets, characters: v.characters + p._count.characters }), { images: 0, characters: 0 });
     let stats = { projectsCreated: projects.length, projectsDeleted: 0, imagesGenerated: current.images, imagesDeleted: 0, charactersCreated: current.characters, charactersDeleted: 0 };
     try {
-      const saved = await prisma.studioStats.upsert({ where: { id: "global" }, create: { id: "global" }, update: {} });
+      const saved = await prisma.studioStats.findUnique({ where: { id: "global" } }) || await prisma.studioStats.create({ data: { id: "global" } });
       stats = { projectsCreated: Math.max(saved.projectsCreated, projects.length + saved.projectsDeleted), projectsDeleted: saved.projectsDeleted, imagesGenerated: Math.max(saved.imagesGenerated, current.images + saved.imagesDeleted), imagesDeleted: saved.imagesDeleted, charactersCreated: Math.max(saved.charactersCreated, current.characters + saved.charactersDeleted), charactersDeleted: saved.charactersDeleted };
     } catch (statsError) {
       console.warn("Studio stats table is not available yet; returning live totals only", statsError);
