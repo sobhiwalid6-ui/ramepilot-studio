@@ -83,6 +83,8 @@ export default function VideoEditorPage() {
   const [previewClip, setPreviewClip] = useState(0);
   const [previewVideoUrl, setPreviewVideoUrl] = useState("");
   const [previewVideoReady, setPreviewVideoReady] = useState(false);
+  const [storyPlaying, setStoryPlaying] = useState(false);
+  const previewVideoElementRef = useRef<HTMLVideoElement | null>(null);
   const [previewDownloadPending, setPreviewDownloadPending] = useState(false);
   const previewVideoBlobRef = useRef<Blob | null>(null);
   const [format, setFormat] = useState<"landscape" | "portrait">("landscape");
@@ -553,6 +555,37 @@ export default function VideoEditorPage() {
     if (assembled?.length) await renderFullPreview(assembled, true);
   }
 
+  async function playFullStory() {
+    const video = previewVideoElementRef.current;
+    if (!video || !previewVideoReady) return;
+    try {
+      if (video.ended) video.currentTime = 0;
+      await video.play();
+      setStoryPlaying(true);
+      setError("");
+    } catch {
+      setError("ما قدرناش نشغلو القصة. ضغط على تشغيل من مشغل الفيديو أو تحقق من الصوت.");
+    }
+  }
+
+  function pauseFullStory() {
+    previewVideoElementRef.current?.pause();
+    setStoryPlaying(false);
+  }
+
+  async function replayFullStory() {
+    const video = previewVideoElementRef.current;
+    if (!video || !previewVideoReady) return;
+    video.currentTime = 0;
+    try {
+      await video.play();
+      setStoryPlaying(true);
+      setError("");
+    } catch {
+      setError("ما قدرناش نعاودو تشغيل القصة؛ ضغط على تشغيل من مشغل الفيديو.");
+    }
+  }
+
   async function convertPreviewToMp4() {
     const blob = previewVideoBlobRef.current;
     if (!blob || converting || rendering) return;
@@ -611,9 +644,9 @@ export default function VideoEditorPage() {
         </div>
       </section>
       <section className="card" style={{marginBottom:16}}>
-        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}><h2 className="section-title" style={{margin:0}}>مشاهدة القصة كاملة</h2><button className="btn secondary" disabled={!clips.length || rendering || autoBuilding} onClick={()=>void renderFullPreview()}>{rendering?"كنركبو الفيديو…":"إعادة تركيب المعاينة"}</button></div>
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}><h2 className="section-title" style={{margin:0}}>مشاهدة القصة كاملة</h2><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button className="btn" disabled={!previewVideoReady || rendering || autoBuilding} onClick={()=>void playFullStory()}>▶ تشغيل القصة كاملة</button><button className="btn secondary" disabled={!storyPlaying} onClick={pauseFullStory}>Ⅱ إيقاف مؤقت</button><button className="btn secondary" disabled={!previewVideoReady || rendering || autoBuilding} onClick={()=>void replayFullStory()}>↻ إعادة من البداية</button><button className="btn secondary" disabled={!clips.length || rendering || autoBuilding} onClick={()=>void renderFullPreview()}>{rendering?"كنركبو الفيديو…":"إعادة تركيب المعاينة"}</button></div></div>
         <p className="muted" style={{fontSize:12,marginTop:8}}>المعاينة كتتحفظ محلياً فهاد الجهاز باش ما تضيعش مع Actualiser؛ ما كتستهلكش رصيد AI. التخزين محلي وما كيتزامنش بين الأجهزة.</p>
-        {previewVideoUrl ? <video key={previewVideoUrl} controls playsInline preload="metadata" src={previewVideoUrl} style={{display:"block",width:"100%",maxHeight:650,aspectRatio:format==="landscape"?"16/9":"9/16",background:"#05070c",border:"1px solid #29364b",borderRadius:16}} /> : <div style={{background:"#05070c",border:"1px solid #29364b",borderRadius:16,aspectRatio:format==="landscape"?"16/9":"9/16",maxHeight:520,display:"grid",placeItems:"center",padding:20,textAlign:"center"}}><div className="muted">ضغط على «تركيب القصة كاملة للمعاينة» باش يتوجد الفيديو الكامل هنا.</div></div>}
+        {previewVideoUrl ? <video ref={previewVideoElementRef} key={previewVideoUrl} controls playsInline preload="metadata" src={previewVideoUrl} onPlay={()=>setStoryPlaying(true)} onPause={()=>setStoryPlaying(false)} onEnded={()=>setStoryPlaying(false)} style={{display:"block",width:"100%",maxHeight:650,aspectRatio:format==="landscape"?"16/9":"9/16",background:"#05070c",border:"1px solid #29364b",borderRadius:16}} /> : <div style={{background:"#05070c",border:"1px solid #29364b",borderRadius:16,aspectRatio:format==="landscape"?"16/9":"9/16",maxHeight:520,display:"grid",placeItems:"center",padding:20,textAlign:"center"}}><div className="muted">ضغط على «تركيب القصة كاملة للمعاينة» باش يتوجد الفيديو الكامل هنا.</div></div>}
         {currentScene&&<p className="muted" style={{fontSize:12,marginTop:10}}>المشهد المحدد فـ Timeline: {currentScene.title}</p>}
       </section>
       <section className="card">
