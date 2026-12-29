@@ -29,18 +29,11 @@ export async function POST(_req: Request, { params }: Context) {
       return NextResponse.json({ ok: true, pending: true, provider: "manus", ...task });
     }
     if (!apiKey) return NextResponse.json({ error: "خاصك تضيف HAKIM_API_KEY فـ Vercel Environment Variables." }, { status: 503 });
-    const voiceMode = project.voiceMode || "single";
-    let voice = project.narratorVoiceId;
-    let voicePrompt = SHARED_NARRATOR_PROMPT;
-    let voiceLabel = "الراوي";
-    if (voiceMode === "per_character" && paragraph.characterId) {
-      const character = await prisma.character.findFirst({ where: { id: paragraph.characterId, projectId } });
-      if (!character) return NextResponse.json({ error: "الشخصية المرتبطة بالفقرة غير موجودة." }, { status: 400 });
-      if (!character.voiceId) return NextResponse.json({ error: "خاصك تختار صوت الشخصية «" + character.name + "» من استوديو الصوت قبل التوليد." }, { status: 400 });
-      voice = character.voiceId;
-      voicePrompt = SHARED_NARRATOR_PROMPT;
-      voiceLabel = character.name;
-    }
+    // FramePilot stories use one stable narrator identity for narration and dialogue.
+    // Character links remain descriptive/story metadata and never switch the generated voice.
+    const voice = project.narratorVoiceId;
+    const voicePrompt = SHARED_NARRATOR_PROMPT;
+    const voiceLabel = "الراوي";
     if (!voice) return NextResponse.json({ error: "اختار صوت الراوي من استوديو الصوت وحفظو أولاً." }, { status: 400 });
 
     const model = aiSettings.audioModel;
@@ -64,7 +57,7 @@ export async function POST(_req: Request, { params }: Context) {
     if (!bytes.length || bytes.length > 12 * 1024 * 1024) return NextResponse.json({ error: "حجم الملف الصوتي غير صالح أو كبير بزاف." }, { status: 502 });
     const audioUrl = "data:audio/mpeg;base64," + bytes.toString("base64");
     await prisma.scriptParagraph.update({ where: { id: paragraphId }, data: { audioUrl, status: "recorded" } });
-    return NextResponse.json({ ok: true, audioUrl, bytes: bytes.length, model, voiceMode, voiceLabel, warning: response.headers.get("x-hakim-warnings") || "" });
+    return NextResponse.json({ ok: true, audioUrl, bytes: bytes.length, model, voiceMode: "single", voiceLabel, warning: response.headers.get("x-hakim-warnings") || "" });
   } catch (error) {
     console.error("FramePilot Hakim TTS error", error);
     return NextResponse.json({ error: error instanceof Error ? error.message : "وقع خطأ أثناء توليد الصوت." }, { status: 500 });
