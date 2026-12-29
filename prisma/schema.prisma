@@ -60,6 +60,11 @@ model Script {
   content   String            @default("")
   createdAt DateTime          @default(now())
   updatedAt DateTime          @updatedAt
+  fullAudioUrl String?        @db.Text
+  fullAudioMimeType String?
+  fullAudioName String?
+  fullAudioSource String?
+  fullAudioStatus String      @default("none")
   project   Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
   paragraphs ScriptParagraph[]
 }
