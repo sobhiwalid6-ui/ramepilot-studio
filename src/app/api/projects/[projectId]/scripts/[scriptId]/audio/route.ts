@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ projectId: string; scriptId: string }> };
 const AUDIO_TYPES = new Set(["audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav"]);
 const MAX_AUDIO_BYTES = 30 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 async function saveMediaCopy(projectId: string, name: string, mimeType: string, dataUrl: string, sizeBytes: number) {
   try {
@@ -41,7 +42,7 @@ export async function GET(req: Request, { params }: Context) {
     if (script.fullAudioStatus !== "manus_pending:" + taskId) {
       return NextResponse.json({ error: "مهمة الصوت ما كتطابقش هاد السكريبت." }, { status: 409 });
     }
-    const result = await getManusAudioTaskResult(taskId);
+    const result = await getManusAudioTaskResult(taskId, MAX_AUDIO_BYTES);
     if (result.status !== "completed") return NextResponse.json({ ok: true, ...result, taskUrl: "https://manus.im/app/" + taskId });
     const name = "Full story · " + scriptId + " · Manus · " + taskId + (result.mimeType === "audio/mpeg" ? ".mp3" : ".wav");
     await prisma.script.update({ where: { id: scriptId }, data: { fullAudioUrl: result.audioUrl, fullAudioMimeType: result.mimeType, fullAudioName: name, fullAudioSource: "manus", fullAudioStatus: "ready" } });
@@ -68,7 +69,7 @@ export async function POST(req: Request, { params }: Context) {
       const file = form.get("file");
       if (!(file instanceof File)) return NextResponse.json({ error: "اختار ملفاً صوتياً أولاً." }, { status: 400 });
       if (!AUDIO_TYPES.has(file.type)) return NextResponse.json({ error: "الصيغ المدعومة هي MP3 وWAV فقط." }, { status: 415 });
-      if (file.size <= 0 || file.size > MAX_AUDIO_BYTES) return NextResponse.json({ error: "حجم الملف خاصو يكون بين 1 بايت و30MB." }, { status: 413 });
+      if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) return NextResponse.json({ error: "حجم الملف المرفوع خاصو ما يفوتش 4MB حالياً." }, { status: 413 });
       const bytes = Buffer.from(await file.arrayBuffer());
       const dataUrl = "data:" + file.type + ";base64," + bytes.toString("base64");
       const name = "Full story · " + scriptId + " · Upload · " + file.name.slice(0, 140);
