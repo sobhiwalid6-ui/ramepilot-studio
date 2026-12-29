@@ -13,7 +13,7 @@ export async function GET() {
   try {
     const projects = await prisma.project.findMany({
       orderBy: { updatedAt: "desc" },
-      include: { _count: { select: { scenes: true, characters: true, imageAssets: true } } },
+      include: { _count: { select: { scenes: true, characters: true, imageAssets: true, scripts: true } } },
     });
     const stats = await prisma.studioStats.upsert({ where: { id: "global" }, create: { id: "global" }, update: {} });
     const current = projects.reduce((v, p) => ({ images: v.images + p._count.imageAssets, characters: v.characters + p._count.characters }), { images: 0, characters: 0 });
