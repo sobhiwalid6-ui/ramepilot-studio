@@ -211,7 +211,7 @@ export default function VideoEditorPage() {
       setClips(next);
       setPreviewClip(0);
       const missing = next.filter(clip=>!clip.imageId).length;
-      const noAudio = next.reduce((sum,clip)=>sum+clip.paragraphIds.filter(id=>!paragraphs.find(p=>p.id===id)?.audioUrl).length,0);
+      const noAudio = masterAudioScript ? 0 : next.reduce((sum,clip)=>sum+clip.paragraphIds.filter(id=>!paragraphs.find(p=>p.id===id)?.audioUrl).length,0);
       setStatus("وجدنا ترتيب تلقائي لـ "+next.length+" مشهد. "+(missing ? missing+" مشهد خاصو صورة. " : "الصور مربوطة. ")+(noAudio ? noAudio+" فقرة مازال ما عندهاش تسجيل صوتي." : "التسجيلات المتوفرة مربوطة."));
       return next;
     } catch (e) {
