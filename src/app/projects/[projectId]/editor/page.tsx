@@ -221,7 +221,7 @@ export default function VideoEditorPage() {
     } finally {
       setAutoBuilding(false);
     }
-  }, [project, images, paragraphs]);
+  }, [project, images, paragraphs, masterAudioScript]);
 
   function updateClip(index: number, patch: Partial<Clip>) {
     setClips(current => current.map((clip, i) => i === index ? { ...clip, ...patch } : clip));
