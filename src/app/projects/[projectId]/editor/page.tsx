@@ -451,14 +451,19 @@ export default function VideoEditorPage() {
           const image=imageCache.get(clip.sceneId)||null;
           const duration=durationByScene.get(clip.sceneId)||clip.duration;
           let audioOffset=audioContext.currentTime + 0.08;
-          if (!masterAudioBuffer) for(const id of clip.paragraphIds) {
-            const buffer=audioBuffers.get(id);
-            if(!buffer) continue;
-            const source=audioContext.createBufferSource();
-            source.buffer=buffer;
-            source.connect(destination);
-            source.start(audioOffset);
-            audioOffset+=buffer.duration;
+          if (!masterAudioBuffer) {
+            let remainingAudioSeconds = duration;
+            for (const id of clip.paragraphIds) {
+              const buffer = audioBuffers.get(id);
+              if (!buffer || remainingAudioSeconds <= 0) continue;
+              const segmentDuration = Math.min(buffer.duration, remainingAudioSeconds);
+              const source = audioContext.createBufferSource();
+              source.buffer = buffer;
+              source.connect(destination);
+              source.start(audioOffset, 0, segmentDuration);
+              audioOffset += segmentDuration;
+              remainingAudioSeconds -= segmentDuration;
+            }
           }
           setStatus("كنركبو المشهد "+(i+1)+" من "+renderClips.length+" · "+Math.round((globalOffset/Math.max(totalSeconds,1))*100)+"%");
           const start=performance.now();
