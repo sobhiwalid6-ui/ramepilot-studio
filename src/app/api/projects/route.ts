@@ -17,7 +17,7 @@ export async function GET() {
     });
     const stats = await prisma.studioStats.upsert({ where: { id: "global" }, create: { id: "global" }, update: {} });
     const current = projects.reduce((v, p) => ({ images: v.images + p._count.imageAssets, characters: v.characters + p._count.characters }), { images: 0, characters: 0 });
-    return NextResponse.json({ projects, stats: { projectsCreated: stats.projectsCreated || projects.length + stats.projectsDeleted, projectsDeleted: stats.projectsDeleted, imagesGenerated: stats.imagesGenerated || current.images + stats.imagesDeleted, imagesDeleted: stats.imagesDeleted, charactersCreated: stats.charactersCreated || current.characters + stats.charactersDeleted, charactersDeleted: stats.charactersDeleted } });
+    return NextResponse.json({ projects, stats: { projectsCreated: Math.max(stats.projectsCreated, projects.length + stats.projectsDeleted), projectsDeleted: stats.projectsDeleted, imagesGenerated: Math.max(stats.imagesGenerated, current.images + stats.imagesDeleted), imagesDeleted: stats.imagesDeleted, charactersCreated: Math.max(stats.charactersCreated, current.characters + stats.charactersDeleted), charactersDeleted: stats.charactersDeleted } });
   } catch (error) {
     console.error("GET /api/projects failed", error);
     return NextResponse.json(
