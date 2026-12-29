@@ -7,7 +7,7 @@ import { useParams } from "next/navigation";
 type Scene = { id: string; title: string; narration: string; visualPrompt: string; order: number };
 type ImageAsset = { id: string; dataUrl: string; prompt: string; model: string; scene?: { id: string; title: string } | null; character?: { id: string; name: string } | null };
 type Paragraph = { id: string; text: string; order: number; sceneId?: string | null; audioUrl?: string | null };
-type Script = { id: string; title: string; paragraphs: Paragraph[] };
+type Script = { id: string; title: string; paragraphs: Paragraph[]; fullAudioUrl?: string | null; fullAudioMimeType?: string | null; fullAudioSource?: string | null };
 type Project = { id: string; title: string; scenes: Scene[] };
 type Clip = { sceneId: string; imageId: string; paragraphIds: string[]; duration: number; showCaption: boolean };
 type DecodedAudio = { paragraphId: string; buffer: AudioBuffer };
@@ -71,6 +71,7 @@ export default function VideoEditorPage() {
   const [project, setProject] = useState<Project | null>(null);
   const [images, setImages] = useState<ImageAsset[]>([]);
   const [scripts, setScripts] = useState<Script[]>([]);
+  const [masterAudioScriptId, setMasterAudioScriptId] = useState("");
   const [clips, setClips] = useState<Clip[]>([]);
   const [loading, setLoading] = useState(true);
   const [rendering, setRendering] = useState(false);
@@ -115,6 +116,7 @@ export default function VideoEditorPage() {
   const currentScene = project?.scenes.find(scene => scene.id === currentClip?.sceneId);
   const currentImage = images.find(image => image.id === currentClip?.imageId);
   const currentParagraphs = paragraphs.filter(item => currentClip?.paragraphIds.includes(item.id));
+  const masterAudioScript = scripts.find(script => script.id === masterAudioScriptId && !!script.fullAudioUrl) || scripts.find(script => !!script.fullAudioUrl) || null;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -132,6 +134,7 @@ export default function VideoEditorPage() {
       setProject(nextProject);
       setImages(nextImages);
       setScripts(nextScripts);
+      setMasterAudioScriptId((current) => nextScripts.some((script: Script) => script.id === current && !!script.fullAudioUrl) ? current : nextScripts.find((script: Script) => !!script.fullAudioUrl)?.id || "");
       const initial = (nextProject.scenes || []).slice().sort((a: Scene,b: Scene)=>a.order-b.order).map((scene: Scene) => {
         const image = nextImages.find((asset: ImageAsset) => asset.scene?.id === scene.id) || nextImages.find((asset: ImageAsset) => !!asset.character);
         const assigned = nextParagraphs.filter((item: Paragraph) => item.sceneId === scene.id);
@@ -382,9 +385,17 @@ export default function VideoEditorPage() {
         imageCache.set(clip.sceneId,image);
       }
       const audioBuffers = new Map<string, AudioBuffer>();
-      const audioParagraphs = renderClips.flatMap(clip=>clip.paragraphIds.map(id=>paragraphs.find(p=>p.id===id)).filter((p): p is Paragraph=>!!p?.audioUrl));
-      if (audioParagraphs.length) {
+      let masterAudioBuffer: AudioBuffer | null = null;
+      const audioParagraphs = masterAudioScript ? [] : renderClips.flatMap(clip=>clip.paragraphIds.map(id=>paragraphs.find(p=>p.id===id)).filter((p): p is Paragraph=>!!p?.audioUrl));
+      if (masterAudioScript?.fullAudioUrl || audioParagraphs.length) {
         audioContext = new AudioContext();
+        if (masterAudioScript?.fullAudioUrl) {
+          setStatus("كنحمّلو الصوت الكامل ديال السكريبت…");
+          const response = await fetch(masterAudioScript.fullAudioUrl);
+          if (!response.ok) throw new Error("تعذر تحميل الصوت الكامل المرتبط بالسكريبت.");
+          masterAudioBuffer = await audioContext.decodeAudioData(await response.arrayBuffer());
+          updateRenderProgress(18);
+        }
         for (let i=0;i<audioParagraphs.length;i++) {
           if (cancelRef.current) throw new Error("توقف التصدير بطلبك.");
           const paragraph=audioParagraphs[i];
@@ -397,11 +408,13 @@ export default function VideoEditorPage() {
         }
       }
       const durationByScene = new Map<string,number>();
+      const baseClipDuration = renderClips.reduce((sum,clip)=>sum+clip.duration,0) || renderClips.length;
       for(const clip of renderClips) {
         const audioDuration=clip.paragraphIds.reduce((sum,id)=>sum+(audioBuffers.get(id)?.duration||0),0);
-        durationByScene.set(clip.sceneId,Math.max(clip.duration,audioDuration||clip.duration));
+        const sceneDuration = masterAudioBuffer ? masterAudioBuffer.duration * (clip.duration / baseClipDuration) : Math.max(clip.duration,audioDuration||clip.duration);
+        durationByScene.set(clip.sceneId,sceneDuration);
       }
-      const totalSeconds=renderClips.reduce((sum,clip)=>sum+(durationByScene.get(clip.sceneId)||clip.duration),0);
+      const totalSeconds=masterAudioBuffer?.duration || renderClips.reduce((sum,clip)=>sum+(durationByScene.get(clip.sceneId)||clip.duration),0);
       canvasStream=canvas.captureStream(fps);
       const tracks:MediaStreamTrack[]=[...canvasStream.getVideoTracks()];
       if(audioContext) {
@@ -418,6 +431,12 @@ export default function VideoEditorPage() {
         });
         await audioContext.resume();
         recorder.start(1000);
+        if (masterAudioBuffer) {
+          const masterSource = audioContext.createBufferSource();
+          masterSource.buffer = masterAudioBuffer;
+          masterSource.connect(destination);
+          masterSource.start(audioContext.currentTime + 0.08);
+        }
         let globalOffset=0;
         for(let i=0;i<renderClips.length;i++) {
           if(cancelRef.current) throw new Error("توقف التصدير بطلبك.");
@@ -426,7 +445,7 @@ export default function VideoEditorPage() {
           const image=imageCache.get(clip.sceneId)||null;
           const duration=durationByScene.get(clip.sceneId)||clip.duration;
           let audioOffset=audioContext.currentTime + 0.08;
-          for(const id of clip.paragraphIds) {
+          if (!masterAudioBuffer) for(const id of clip.paragraphIds) {
             const buffer=audioBuffers.get(id);
             if(!buffer) continue;
             const source=audioContext.createBufferSource();
