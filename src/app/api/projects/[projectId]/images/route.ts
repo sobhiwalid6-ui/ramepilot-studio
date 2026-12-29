@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getAISettings } from "@/lib/ai/settings";
+import { ensureSceneMotionColumns } from "@/lib/scene-motion-schema";
 
 type Context = { params: Promise<{ projectId: string }> };
 
@@ -49,6 +50,7 @@ export async function GET(req: Request, { params }: Context) {
 export async function POST(req: Request, { params }: Context) {
   const { projectId } = await params;
   try {
+    await ensureSceneMotionColumns();
     const body = bodySchema.parse(await req.json());
     const aiSettings = await getAISettings();
     const imageProvider = aiSettings.imageProvider;
