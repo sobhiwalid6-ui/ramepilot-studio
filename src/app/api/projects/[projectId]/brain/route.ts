@@ -65,18 +65,17 @@ export async function POST(req: Request, { params }: Context) {
       style: z.string().trim().max(500).default("cinematic storytelling"),
       targetMinutes: z.number().int().min(1).max(180).default(15),
       mode: z.enum(["full_package", "script_only"]).default("full_package"),
-      keySlot: z.enum(["primary", "secondary"]).default("primary"),
     }).parse(await req.json());
 
     const project = await prisma.project.findUnique({ where: { id: projectId } });
     if (!project) return NextResponse.json({ error: "المشروع غير موجود" }, { status: 404 });
     const aiSettings = await getAISettings();
-    const provider = body.keySlot === "secondary" ? "gemini" : aiSettings.textProvider;
+    const provider = aiSettings.textProvider;
     const isGemini = provider === "gemini";
     const isAnthropic = provider === "anthropic";
-    const apiKey = isGemini ? (body.keySlot === "secondary" ? process.env.GEMINI_API_KEY_2 : process.env.GEMINI_API_KEY) : isAnthropic ? process.env.ANTHROPIC_API_KEY : process.env.OPENAI_API_KEY;
+    const apiKey = isGemini ? process.env.GEMINI_API_KEY : isAnthropic ? process.env.ANTHROPIC_API_KEY : process.env.OPENAI_API_KEY;
     if (!apiKey) {
-      const keyName = isGemini ? (body.keySlot === "secondary" ? "GEMINI_API_KEY_2" : "GEMINI_API_KEY") : isAnthropic ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY";
+      const keyName = isGemini ? "GEMINI_API_KEY" : isAnthropic ? "ANTHROPIC_API_KEY" : "OPENAI_API_KEY";
       return NextResponse.json({ error: "خاصك تهيّأ " + keyName + " فإعدادات الخادم قبل اختيار هاد المزوّد." }, { status: 503 });
     }
 
