@@ -205,6 +205,10 @@ export async function POST(req: Request, { params }: Context) {
     }
     if (!outputText) return NextResponse.json({ error: "الذكاء الاصطناعي ما رجعش نتيجة مكتملة. جرّب طلب أقصر." }, { status: 502 });
     const parsed = resultSchema.parse(JSON.parse(outputText));
+    parsed.characters = parsed.characters.filter((character) => {
+      const normalizedName = character.name.replace(/[\u0640]/g, "").trim().replace(/\s+/g, " ");
+      return normalizedName !== "الراوي" && normalizedName !== "راوي";
+    });
 
     if (body.mode === "script_only") {
       const script = await prisma.script.create({ data: { projectId, title: parsed.title, content: parsed.script } });
