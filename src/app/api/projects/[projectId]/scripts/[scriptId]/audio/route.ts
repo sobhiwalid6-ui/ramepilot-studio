@@ -12,7 +12,7 @@ type Context = { params: Promise<{ projectId: string; scriptId: string }> };
 type FullAudioRow = { fullAudioUrl: string | null; fullAudioMimeType: string | null; fullAudioName: string | null; fullAudioSource: string | null; fullAudioStatus: string };
 const AUDIO_TYPES = new Set(["audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav"]);
 const MAX_AUDIO_BYTES = 30 * 1024 * 1024;
-const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 30 * 1024 * 1024;
 
 async function readFullAudio(projectId: string, scriptId: string) {
   const rows = await prisma.$queryRawUnsafe<FullAudioRow[]>('SELECT "fullAudioUrl","fullAudioMimeType","fullAudioName","fullAudioSource","fullAudioStatus" FROM "Script" WHERE "id" = $1 AND "projectId" = $2 LIMIT 1', scriptId, projectId);
@@ -70,7 +70,7 @@ export async function POST(req: Request, { params }: Context) {
       const file = form.get("file");
       if (!(file instanceof File)) return NextResponse.json({ error: "اختار ملفاً صوتياً أولاً." }, { status: 400 });
       if (!AUDIO_TYPES.has(file.type)) return NextResponse.json({ error: "الصيغ المدعومة هي MP3 وWAV فقط." }, { status: 415 });
-      if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) return NextResponse.json({ error: "حجم الملف المرفوع خاصو ما يفوتش 4MB حالياً." }, { status: 413 });
+      if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) return NextResponse.json({ error: "حجم الملف المرفوع خاصو ما يفوتش 30MB." }, { status: 413 });
       const bytes = Buffer.from(await file.arrayBuffer());
       const dataUrl = "data:" + file.type + ";base64," + bytes.toString("base64");
       const name = "Full story · " + scriptId + " · Upload · " + file.name.slice(0, 140);
