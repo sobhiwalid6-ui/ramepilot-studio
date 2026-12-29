@@ -417,7 +417,7 @@ export default function VideoEditorPage() {
       for(const clip of renderClips) {
         const audioDuration=clip.paragraphIds.reduce((sum,id)=>sum+(audioBuffers.get(id)?.duration||0),0);
         const scene = project.scenes.find(item => item.id === clip.sceneId);
-        const sceneDuration = scene?.durationMode === "manual" ? Math.max(1, Math.min(120, scene.durationSeconds ?? clip.duration)) : (masterAudioBuffer ? masterAudioBuffer.duration * (clip.duration / baseClipDuration) : Math.max(clip.duration,audioDuration||clip.duration));
+        const sceneDuration = !masterAudioBuffer && scene?.durationMode === "manual" ? Math.max(1, Math.min(120, scene.durationSeconds ?? clip.duration)) : (masterAudioBuffer ? masterAudioBuffer.duration * (clip.duration / baseClipDuration) : Math.max(clip.duration,audioDuration||clip.duration));
         durationByScene.set(clip.sceneId,sceneDuration);
       }
       const totalSeconds=masterAudioBuffer?.duration || renderClips.reduce((sum,clip)=>sum+(durationByScene.get(clip.sceneId)||clip.duration),0);
