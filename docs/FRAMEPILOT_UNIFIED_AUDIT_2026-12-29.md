@@ -31,7 +31,7 @@ Presence in source is not the same as end-to-end verification. Mark the followin
 
 ## Static review findings / risks
 - `src/app/api/projects/[projectId]/route.ts` calls `ensureSceneMotionColumns()` before GET/PATCH. If the runtime DB role cannot run ALTER TABLE, project load/update can return 503. Confirm DB permissions and the intended schema rollout before treating this as production-safe.
-- `prisma/manual-sql/20261230_scene_motion_preferences.sql` uses plain `ADD COLUMN` (not `IF NOT EXISTS`). Running it twice will fail. Do not execute it blindly; make it idempotent or verify columns first.
+- The manual scene-motion SQL was updated on the unified branch to use `ADD COLUMN IF NOT EXISTS` for all three columns. It is now safe to rerun, but it has **not** been executed against production.
 - Scene-motion preferences are also added by runtime bootstrap. Choose/document one controlled schema deployment path so the manual SQL and runtime bootstrap do not become conflicting operational procedures.
 - Full-story audio stores data URLs in Script and optionally duplicates them into MediaAsset. The route caps audio at 30 MB; verify storage/database limits and large-story behavior.
 - Project deletion cascades through related project data. It is destructive and must only be tested using a disposable test project.
@@ -50,3 +50,8 @@ Presence in source is not the same as end-to-end verification. Mark the followin
 2. Review the complete diffs for API/data safety and resolve the schema/default concerns above.
 3. Deploy/test the unified branch in Preview with a disposable project and no paid generation.
 4. Record each test as pass/fail/not run. Only after all required checks pass, prepare a production PR for explicit user approval.
+
+## Follow-up integration completed during audit
+- Restored PR #9's distinct scene-by-scene preview control in the unified editor. It advances the selected scene, plays that scene's saved paragraph audio sequentially, and falls back to the scene duration when no paragraph audio exists. This is separate from the already-verified complete WebM preview/MP4 export workflow.
+- Made the scene-motion manual SQL idempotent with `IF NOT EXISTS`.
+- These two follow-up commits have not yet received a fresh successful CI/Vercel result. Do not mark them build-verified until checks report success.
