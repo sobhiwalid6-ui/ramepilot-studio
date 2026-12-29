@@ -15,9 +15,15 @@ export async function GET() {
       orderBy: { updatedAt: "desc" },
       include: { _count: { select: { scenes: true, characters: true, imageAssets: true, scripts: true } } },
     });
-    const stats = await prisma.studioStats.upsert({ where: { id: "global" }, create: { id: "global" }, update: {} });
     const current = projects.reduce((v, p) => ({ images: v.images + p._count.imageAssets, characters: v.characters + p._count.characters }), { images: 0, characters: 0 });
-    return NextResponse.json({ projects, stats: { projectsCreated: Math.max(stats.projectsCreated, projects.length + stats.projectsDeleted), projectsDeleted: stats.projectsDeleted, imagesGenerated: Math.max(stats.imagesGenerated, current.images + stats.imagesDeleted), imagesDeleted: stats.imagesDeleted, charactersCreated: Math.max(stats.charactersCreated, current.characters + stats.charactersDeleted), charactersDeleted: stats.charactersDeleted } });
+    let stats = { projectsCreated: projects.length, projectsDeleted: 0, imagesGenerated: current.images, imagesDeleted: 0, charactersCreated: current.characters, charactersDeleted: 0 };
+    try {
+      const saved = await prisma.studioStats.upsert({ where: { id: "global" }, create: { id: "global" }, update: {} });
+      stats = { projectsCreated: Math.max(saved.projectsCreated, projects.length + saved.projectsDeleted), projectsDeleted: saved.projectsDeleted, imagesGenerated: Math.max(saved.imagesGenerated, current.images + saved.imagesDeleted), imagesDeleted: saved.imagesDeleted, charactersCreated: Math.max(saved.charactersCreated, current.characters + saved.charactersDeleted), charactersDeleted: saved.charactersDeleted };
+    } catch (statsError) {
+      console.warn("Studio stats table is not available yet; returning live totals only", statsError);
+    }
+    return NextResponse.json({ projects, stats });
   } catch (error) {
     console.error("GET /api/projects failed", error);
     return NextResponse.json(
