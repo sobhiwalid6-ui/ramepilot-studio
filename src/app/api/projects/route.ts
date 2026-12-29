@@ -15,7 +15,9 @@ export async function GET() {
       orderBy: { updatedAt: "desc" },
       include: { _count: { select: { scenes: true, characters: true, imageAssets: true } } },
     });
-    return NextResponse.json({ projects });
+    const stats = await prisma.studioStats.upsert({ where: { id: "global" }, create: { id: "global" }, update: {} });
+    const current = projects.reduce((v, p) => ({ images: v.images + p._count.imageAssets, characters: v.characters + p._count.characters }), { images: 0, characters: 0 });
+    return NextResponse.json({ projects, stats: { projectsCreated: stats.projectsCreated || projects.length + stats.projectsDeleted, projectsDeleted: stats.projectsDeleted, imagesGenerated: stats.imagesGenerated || current.images + stats.imagesDeleted, imagesDeleted: stats.imagesDeleted, charactersCreated: stats.charactersCreated || current.characters + stats.charactersDeleted, charactersDeleted: stats.charactersDeleted } });
   } catch (error) {
     console.error("GET /api/projects failed", error);
     return NextResponse.json(
@@ -34,6 +36,7 @@ export async function POST(req: Request) {
   }
   try {
     const project = await prisma.project.create({ data: body });
+    await prisma.studioStats.upsert({ where: { id: "global" }, create: { id: "global", projectsCreated: 1 }, update: { projectsCreated: { increment: 1 } } });
     return NextResponse.json({ project }, { status: 201 });
   } catch (error) {
     console.error("POST /api/projects failed", error);
