@@ -73,17 +73,18 @@ export async function POST(req: Request, { params }: Context) {
     if (body.targetType === "character") {
       const character = await prisma.character.findFirst({ where: { id: body.targetId, projectId } });
       if (!character) return NextResponse.json({ error: "الشخصية غير موجودة في هذا المشروع." }, { status: 404 });
+      const normalizedCharacterName = character.name.replace(/[\u0640]/g, "").trim().replace(/\s+/g, " ");
+      if (normalizedCharacterName === "الراوي" || normalizedCharacterName === "راوي") {
+        return NextResponse.json({ error: "الراوي صوت فقط، ماشي شخصية بصرية وما يمكنش توليد صورة له." }, { status: 400 });
+      }
       characterId = character.id;
       finalPrompt = [
-        "Generate one high-quality character reference image for a cinematic dark-fantasy production.",
-        "Show one single character, full body, standing in a neutral readable pose, face clearly visible, outfit and silhouette fully visible.",
-        "Use a simple atmospheric neutral background that does not distract from the character. No collage, no multiple angles, no labels, no text, no watermark.",
-        "Keep the design grounded, realistic, detailed, and suitable as a visual identity reference for future scenes.",
+        "Create one character reference image based only on this character design extracted from the project script.",
+        "Show the same character clearly, with face, silhouette and clothing readable. Do not invent or change identity details.",
         "Character name: " + character.name,
-        "Character description: " + character.description,
-        "Fixed visual bible: " + character.visualBible,
-        body.prompt ? "Additional direction: " + body.prompt : "",
-        "Portrait aspect ratio 3:4."
+        "Script-based character description: " + character.description,
+        "Stable visual identity: " + character.visualBible,
+        body.prompt || ""
       ].filter(Boolean).join("\n\n");
       parts.push({ text: finalPrompt });
     } else {
@@ -101,6 +102,8 @@ export async function POST(req: Request, { params }: Context) {
       for (const paragraph of paragraphs) {
         const character = paragraph.character;
         if (!character || selected.has(character.id)) continue;
+        const normalizedName = character.name.replace(/[\u0640]/g, "").trim().replace(/\s+/g, " ");
+        if (normalizedName === "الراوي" || normalizedName === "راوي") continue;
         const latest = character.imageAssets[0];
         selected.set(character.id, {
           name: character.name,
@@ -116,6 +119,8 @@ export async function POST(req: Request, { params }: Context) {
           take: 3,
         });
         for (const character of fallbackCharacters) {
+          const normalizedName = character.name.replace(/[\u0640]/g, "").trim().replace(/\s+/g, " ");
+          if (normalizedName === "الراوي" || normalizedName === "راوي") continue;
           selected.set(character.id, {
             name: character.name,
             visualBible: character.visualBible || character.description,
@@ -133,14 +138,8 @@ export async function POST(req: Request, { params }: Context) {
         }
       }
       finalPrompt = [
-        "Generate exactly one cinematic 16:9 still image for a scene in a premium dark-fantasy film.",
-        "Use the supplied character reference images as strict identity references. Preserve each visible character's face, hair, age, body proportions, clothing, armor, colors, and distinctive features. Do not redesign them.",
-        "Scene title: " + scene.title,
-        "Scene narration: " + scene.narration,
-        "Scene visual direction: " + scene.visualPrompt,
-        body.prompt ? "Additional direction from the director: " + body.prompt : "",
-        "Create a coherent cinematic composition with clear foreground, midground and background, grounded medieval architecture, detailed environment, atmospheric volumetric lighting, dramatic but readable action, realistic anatomy, consistent costume design.",
-        "No text, captions, logos, borders, or watermarks. Landscape 16:9."
+        scene.visualPrompt,
+        body.prompt || ""
       ].filter(Boolean).join("\n\n");
       parts.push({ text: finalPrompt });
     }

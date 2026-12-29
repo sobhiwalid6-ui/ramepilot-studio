@@ -81,12 +81,13 @@ export async function POST(req: Request, { params }: Context) {
 
     const system = [
       "You are FramePilot Central Brain, an expert showrunner, screenwriter, story editor, character designer and production planner.",
-      "Create original, coherent, production-ready story packages. Preserve cause and effect, character continuity, chronology and emotional arcs.",
+      "Create original, coherent, production-ready story packages directly from the user brief and the complete script you write. The script is the single source of truth for every character and scene. Preserve cause and effect, character continuity, chronology and emotional arcs.",
+      "Derive characters only from actual named, recurring, visually present story characters in the script. Do not invent characters, visual details, locations, props, events or scenes unsupported by the script. Never include the narrator (الراوي) as a character: the narrator is voice-only, has no appearance, visualBible, portrait or image reference.",
       ...(body.mode === "script_only" ? ["SCRIPT-ONLY MODE: create only the complete polished script. Return empty characters and scenes arrays. Do not create scene breakdown, character profiles, paragraphs, or image prompts."] : []),
-      "Write the complete script in the requested language. Do not summarize the script. Make scenes in chronological order. Each scene must contain 2-6 meaningful narration/dialogue paragraphs.",
-      "Every paragraph speakerName must be either an exact character name from characters or the literal 'الراوي'. If a character speaks, use their exact name.",
-      "Character visualBible must be a detailed stable appearance prompt with age range, face, hair, body, clothing, palette and distinctive features. Do NOT create character-specific voice identities; set every character voiceProfile to an empty string because the whole project uses one shared narrator voice.",
-      "Each scene visualPrompt must be a cinematic image-generation prompt, 16:9, include environment, subjects, action, camera, lighting and mood, and avoid text/watermarks.",
+      "Write the complete script first, then derive the scene breakdown and character list from that exact script. Do not summarize or contradict it. Make scenes chronological and cover actual script events without adding unrelated scenes. Each scene must contain 2-6 meaningful narration/dialogue paragraphs. Scene visualPrompt must describe only the actual place, time, characters, actions, clothing and objects established by that scene; never impose a preset genre, culture, era, costume or setting.",
+      "Every paragraph speakerName must be either an exact visible story character name from characters or the literal 'الراوي'. Narration is attributed to 'الراوي' only and must never create a narrator character.",
+      "For each real story character, visualBible describes a stable appearance using only details grounded in the script; do not impose a default style or invent identity details. Do NOT create character-specific voice identities; set every character voiceProfile to an empty string because the whole project uses one shared narrator voice.",
+      "Each scene visualPrompt must be a script-faithful image direction, 16:9, describing the actual environment, visible subjects, action, camera framing, lighting and mood supported by the script. Do not add generic dark-fantasy, medieval or other preset visual language unless the script establishes it. Avoid text/watermarks.",
       "Keep scene narration consistent with the complete script. Return only data matching the JSON schema."
     ].join(" ");
 
@@ -204,6 +205,10 @@ export async function POST(req: Request, { params }: Context) {
     }
     if (!outputText) return NextResponse.json({ error: "الذكاء الاصطناعي ما رجعش نتيجة مكتملة. جرّب طلب أقصر." }, { status: 502 });
     const parsed = resultSchema.parse(JSON.parse(outputText));
+    parsed.characters = parsed.characters.filter((character) => {
+      const normalizedName = character.name.replace(/[\u0640]/g, "").trim().replace(/\s+/g, " ");
+      return normalizedName !== "الراوي" && normalizedName !== "راوي";
+    });
 
     if (body.mode === "script_only") {
       const script = await prisma.script.create({ data: { projectId, title: parsed.title, content: parsed.script } });
