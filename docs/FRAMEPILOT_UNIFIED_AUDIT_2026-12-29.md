@@ -57,3 +57,13 @@ Presence in source is not the same as end-to-end verification. Keep these marked
 - Restored the distinct sequential scene preview control in the unified editor. It advances through scenes, plays saved paragraph audio where available, and falls back to scene duration when no paragraph audio exists. This is separate from complete-story preview/MP4 export.
 - Made scene-motion manual SQL idempotent with `IF NOT EXISTS`.
 - Both follow-up changes are included in the current head and covered by the successful CI/Vercel statuses above; their runtime behavior still requires Preview testing.
+
+
+## Cross-PR comparison follow-up
+- PR #9: its unique editor change is the sequential scene preview. The unified editor contains the preview state, playback loop and UI; retained in the unified branch. The original PR remains open pending final validation.
+- PR #13: comparison exposed that the temporary Gemini API 2 test UI and `keySlot=secondary` API path were still present. Removed both from the unified branch in follow-up commits. Normal configured Gemini provider selection remains intact. No provider call was made.
+- PR #17: verified its Manus audio queue continuation helper, safe paragraph-first persistence when MediaAsset indexing fails, and webhook behavior are present in the unified branch.
+- PR #18: verified the production build script does not run `prisma db push`, and Manus response typing changes are present in the unified branch.
+- PR #19: compare reports zero commits ahead and 40 behind for its head relative to the unified branch; its head is an ancestor of the unified branch. No unique commit remains from that PR head.
+- PR #21: scene motion/duration fields, route handling, editor controls and idempotent manual SQL are represented in the unified branch. The old PR remains divergent and conflicted; do not merge it separately.
+- These comparisons are static source/history checks, not end-to-end verification. Keep the relevant feature tests in the validation list above.
