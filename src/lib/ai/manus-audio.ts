@@ -54,7 +54,7 @@ export async function createManusAudioTask(text: string, voiceProfile?: string) 
   return { taskId: String(data.task_id), taskUrl: typeof data.task_url === "string" ? data.task_url : "" };
 }
 
-export async function getManusAudioTaskResult(taskId: string) {
+export async function getManusAudioTaskResult(taskId: string, maxBytes = 4 * 1024 * 1024) {
   const key = apiKey();
   const [messagesResponse, detailResponse] = await Promise.all([
     fetch(MANUS_API + "/task.listMessages?task_id=" + encodeURIComponent(taskId) + "&order=desc&limit=50", {
@@ -88,7 +88,7 @@ export async function getManusAudioTaskResult(taskId: string) {
     const mimeRaw = (audio.content_type || download.headers.get("content-type") || "").split(";")[0].toLowerCase();
     const mimeType = mimeRaw.startsWith("audio/") ? mimeRaw : String(audio.filename || "").toLowerCase().endsWith(".mp3") ? "audio/mpeg" : "audio/wav";
     const bytes = Buffer.from(await download.arrayBuffer());
-    if (!bytes.length || bytes.length > 4 * 1024 * 1024) throw new Error("حجم ملف Manus الصوتي فارغ أو تجاوز 4MB؛ أعد التوليد بجودة MP3 مضغوطة أو قسّم الفقرة.");
+    if (!bytes.length || bytes.length > maxBytes) throw new Error("حجم ملف Manus الصوتي فارغ أو تجاوز الحد المسموح (" + Math.round(maxBytes / 1024 / 1024) + "MB).");
     return { status: "completed" as const, audioUrl: "data:" + mimeType + ";base64," + bytes.toString("base64"), bytes: bytes.length, mimeType, filename: String(audio.filename || (mimeType === "audio/mpeg" ? "manus-narration.mp3" : "manus-narration.wav")) };
   }
 
