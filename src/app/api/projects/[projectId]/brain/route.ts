@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { ensureStudioStatsTable } from "@/lib/studio-stats";
+import { ensureSceneMotionColumns } from "@/lib/scene-motion-schema";
 import { getAISettings } from "@/lib/ai/settings";
 import { GoogleGenAI } from "@google/genai";
 
@@ -210,6 +211,7 @@ export async function POST(req: Request, { params }: Context) {
       return NextResponse.json({ ok: true, mode: "script_only", premise: parsed.premise, synopsis: parsed.synopsis, scriptId: script.id, title: script.title, characters: 0, scenes: 0, paragraphs: 0 }, { status: 201 });
     }
 
+    await ensureSceneMotionColumns();
     const saved = await prisma.$transaction(async (tx) => {
       const script = await tx.script.create({
         data: { projectId, title: parsed.title, content: parsed.script }

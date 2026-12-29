@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 
-type Scene = { id: string; title: string; narration: string; visualPrompt: string; order: number };
+type Scene = { id: string; title: string; narration: string; visualPrompt: string; order: number; motionMode?: "cinematic" | "ai_full" | "smart"; durationMode?: "match_audio" | "manual"; durationSeconds?: number };
 type ImageAsset = { id: string; dataUrl: string; prompt: string; model: string; scene?: { id: string; title: string } | null; character?: { id: string; name: string } | null };
 type Paragraph = { id: string; text: string; order: number; sceneId?: string | null; audioUrl?: string | null };
 type Script = { id: string; title: string; paragraphs: Paragraph[]; fullAudioUrl?: string | null; fullAudioMimeType?: string | null; fullAudioSource?: string | null };
@@ -204,7 +204,7 @@ export default function VideoEditorPage() {
           sceneId: scene.id,
           imageId: image?.id || "",
           paragraphIds: chosen.map(p=>p.id),
-          duration: Math.max(4, Math.ceil(audioSeconds || estimateNarrationDuration(narration))),
+          duration: scene.durationMode === "manual" ? Math.max(1, Math.min(120, scene.durationSeconds ?? 6)) : Math.max(4, Math.ceil(audioSeconds || estimateNarrationDuration(narration))),
           showCaption: true,
         } satisfies Clip;
       }));
@@ -238,15 +238,20 @@ export default function VideoEditorPage() {
     setPreviewClip(target);
   }
 
-  function drawFrame(ctx: CanvasRenderingContext2D, image: HTMLImageElement | null, width: number, height: number, title: string, caption: string, progress: number, fade: number) {
+  function drawFrame(ctx: CanvasRenderingContext2D, image: HTMLImageElement | null, width: number, height: number, title: string, caption: string, progress: number, fade: number, motionMode: Scene["motionMode"], sceneId: string) {
     ctx.fillStyle = "#070a12";
     ctx.fillRect(0, 0, width, height);
     if (image) {
-      const scale = Math.max(width / image.width, height / image.height) * (1.02 + progress * 0.055);
-      const w = image.width * scale;
-      const h = image.height * scale;
-      const drift = (progress - 0.5) * width * 0.025;
-      ctx.drawImage(image, (width - w) / 2 + drift, (height - h) / 2, w, h);
+      const baseScale = Math.max(width / image.width, height / image.height);
+      const seed = [...sceneId].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+      const path = motionMode === "smart" ? seed % 4 : 0;
+      const eased = progress * progress * (3 - 2 * progress);
+      const zoom = path === 1 ? 1.075 - eased * 0.045 : path === 3 ? 1.045 + eased * 0.025 : 1.025 + eased * 0.05;
+      const w = image.width * baseScale * zoom;
+      const h = image.height * baseScale * zoom;
+      const horizontal = path === 1 ? (0.5 - eased) * width * 0.035 : path === 2 ? (eased - 0.5) * width * 0.018 : (eased - 0.5) * width * 0.03;
+      const vertical = path === 2 ? (0.5 - eased) * height * 0.018 : path === 3 ? (eased - 0.5) * height * 0.012 : 0;
+      ctx.drawImage(image, (width - w) / 2 + horizontal, (height - h) / 2 + vertical, w, h);
     }
     const bandHeight = Math.round(height * 0.25);
     const band = ctx.createLinearGradient(0, height - bandHeight, 0, height);
@@ -411,7 +416,8 @@ export default function VideoEditorPage() {
       const baseClipDuration = renderClips.reduce((sum,clip)=>sum+clip.duration,0) || renderClips.length;
       for(const clip of renderClips) {
         const audioDuration=clip.paragraphIds.reduce((sum,id)=>sum+(audioBuffers.get(id)?.duration||0),0);
-        const sceneDuration = masterAudioBuffer ? masterAudioBuffer.duration * (clip.duration / baseClipDuration) : Math.max(clip.duration,audioDuration||clip.duration);
+        const scene = project.scenes.find(item => item.id === clip.sceneId);
+        const sceneDuration = scene?.durationMode === "manual" ? Math.max(1, Math.min(120, scene.durationSeconds ?? clip.duration)) : (masterAudioBuffer ? masterAudioBuffer.duration * (clip.duration / baseClipDuration) : Math.max(clip.duration,audioDuration||clip.duration));
         durationByScene.set(clip.sceneId,sceneDuration);
       }
       const totalSeconds=masterAudioBuffer?.duration || renderClips.reduce((sum,clip)=>sum+(durationByScene.get(clip.sceneId)||clip.duration),0);
@@ -467,7 +473,7 @@ export default function VideoEditorPage() {
               const fade=Math.min(1,elapsed/0.55,(duration-elapsed)/0.45);
               const selected=paragraphs.filter(p=>clip.paragraphIds.includes(p.id));
               const caption=selected.map(p=>p.text).join(" ")||scene?.narration||"";
-              drawFrame(ctx,image,width,height,scene?.title||"مشهد",clip.showCaption?caption:"",progress,fade);
+              drawFrame(ctx,image,width,height,scene?.title||"مشهد",clip.showCaption?caption:"",progress,fade,scene?.motionMode,clip.sceneId);
               if(elapsed<duration) requestAnimationFrame(frame); else resolve();
             };
             requestAnimationFrame(frame);
